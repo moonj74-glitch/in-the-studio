@@ -1,0 +1,491 @@
+/* In the Studio — LOCAL TEST HARNESS (not Riff City).
+   A stand-in city so the venue can be played and save-tested on its own address with
+   synthetic players. Everything city-side here is a STUB: the character, wardrobe,
+   songs and city progress formats are placeholders until Riff City 1.4.1's real
+   formats are available. Storage keys use the "itsh:" prefix so they can never
+   collide with Riff City's own "riffcity.*" keys, even on the same origin. */
+(function (RC) {
+  'use strict';
+  const S = RC.studio;
+  const { h, clear, svg } = S;
+  const { clone, hashStr } = S.util;
+
+  const H = RC.harness = {};
+  H.FORMAT = 'ITS-HARNESS-SAVE';
+  H.FV = 1;                     // harness envelope version
+  H.BACKUP_PREFIX = 'ITSTEST1:';
+  const params = new URLSearchParams(location.search);
+  H.profile = (params.get('profile') || 'A').replace(/[^A-Za-z0-9-]/g, '').slice(0, 20) || 'A';
+  const KEY = 'itsh:' + H.profile + ':save';
+  const PREV = 'itsh:' + H.profile + ':prev';
+  const PLACE = 'itsh:' + H.profile + ':place'; // where the player was, so a refresh or restart returns there
+  H.TAB = Math.random().toString(36).slice(2, 10);
+  // Test hooks: lets a tester (or the automated playthrough) simulate storage trouble.
+  const test = globalThis.__itsTest = globalThis.__itsTest || { failWrites: 0, corruptNextWrite: false };
+
+  let env = null;         // the envelope this tab loaded / last wrote
+  let stale = false;
+
+  // ---------------------------------------------------------------------------
+  // Storage with stale-tab protection and read-back confirmation
+  // ---------------------------------------------------------------------------
+  const ls = () => { try { return globalThis.localStorage; } catch (e) { return null; } };
+  const readRaw = (k) => { const s = ls(); if (!s) return null; try { return s.getItem(k); } catch (e) { return null; } };
+  const parseEnv = (raw) => { if (!raw) return null; try { const e = JSON.parse(raw); return e && e.format === H.FORMAT ? e : null; } catch (e) { return null; } };
+  function rawWrite(k, v) {
+    if (test.failWrites > 0) { test.failWrites--; const e = new Error('The quota has been exceeded.'); e.name = 'QuotaExceededError'; throw e; }
+    let val = v;
+    if (test.corruptNextWrite && k === KEY) { test.corruptNextWrite = false; val = v.slice(0, Math.floor(v.length / 2)); }
+    ls().setItem(k, val);
+  }
+  // Write a new envelope. Refuses when another tab has saved newer progress.
+  H.write = (data, opts) => {
+    const s = ls();
+    if (!s) return { ok: false, reason: 'browser storage is blocked' };
+    if (stale) return { ok: false, stale: true, reason: 'this tab is out of date — newer progress was saved in another tab' };
+    const storedRaw = readRaw(KEY);
+    const stored = parseEnv(storedRaw);
+    const myRev = env ? env.rev : 0;
+    if (stored && stored.rev !== myRev) { markStale(); return { ok: false, stale: true, reason: 'this tab is out of date — newer progress was saved in another tab' }; }
+    const next = { format: H.FORMAT, fv: H.FV, rev: (stored ? stored.rev : 0) + 1, savedAt: Date.now(), tab: H.TAB, kind: (opts && opts.kind) || 'save', data };
+    const text = JSON.stringify(next);
+    try {
+      if (storedRaw && opts && opts.keepPrev) rawWrite(PREV, storedRaw);
+      rawWrite(KEY, text);
+    } catch (e) {
+      return { ok: false, reason: e && e.name === 'QuotaExceededError' ? 'browser storage is full' : 'storage refused the write (' + (e && e.message) + ')' };
+    }
+    const back = readRaw(KEY);
+    if (back !== text) {
+      try { if (storedRaw) s.setItem(KEY, storedRaw); } catch (e) { /* leave it */ }
+      return { ok: false, reason: 'storage did not confirm the write (read-back mismatch); the previous save was put back' };
+    }
+    env = next;
+    return { ok: true, rev: next.rev };
+  };
+  function markStale() {
+    if (stale) return;
+    stale = true;
+    const bar = document.getElementById('h-stale');
+    if (bar) bar.hidden = false;
+  }
+  globalThis.addEventListener('storage', (e) => {
+    if (e.key !== KEY) return;
+    const st = parseEnv(e.newValue);
+    if (st && env && st.rev !== env.rev && st.tab !== H.TAB) markStale();
+  });
+
+  // ---------------------------------------------------------------------------
+  // Synthetic city data (stubs)
+  // ---------------------------------------------------------------------------
+  const p16 = (s) => s.split('').map((c) => (c === 'x' ? 1 : 0));
+  H.starterSongs = () => [
+    { id: 'song-blockparty', title: 'Block Party Beat', madeIn: 'Echo Studio', bpm: 96, bars: 2,
+      drums: { kick: p16('x...x...x..x....'), snare: p16('....x.......x...'), hat: p16('x.x.x.x.x.x.x.x.') },
+      bass: [[0, 2, 36], [6, 2, 36], [8, 2, 41], [14, 2, 43], [16, 2, 45], [22, 2, 45], [24, 2, 41], [30, 2, 43]],
+      chords: ['C', 'C', 'Am', 'G'],
+      melody: [[0, 2, 72], [4, 2, 74], [8, 4, 76], [16, 2, 79], [20, 2, 76], [24, 4, 74]] },
+    { id: 'song-rooftop', title: 'Rooftop Groove', madeIn: 'Echo Studio', bpm: 88, bars: 2,
+      drums: { kick: p16('x.....x...x.....'), snare: p16('....x.......x..x'), hat: p16('xxxxxxxxxxxxxxxx') },
+      bass: [[0, 3, 33], [4, 2, 33], [8, 3, 38], [12, 2, 40], [16, 3, 33], [20, 2, 36], [24, 3, 38], [28, 2, 40]],
+      chords: ['Am', 'F', 'C', 'G'],
+      melody: [[2, 2, 69], [4, 4, 72], [10, 2, 71], [12, 4, 69], [18, 2, 76], [20, 4, 74], [26, 2, 72], [28, 4, 71]] },
+  ];
+  const CHORD_TONES = { C: [60, 64, 67], Am: [57, 60, 64], F: [53, 57, 60], G: [55, 59, 62], Dm: [50, 53, 57], Em: [52, 55, 59] };
+  H.newData = (name, look) => ({
+    character: { name, look },
+    wardrobe: { owned: ['city.cap', 'city.shades'], worn: { head: null } },
+    songs: H.starterSongs(),
+    city: {
+      missions: { block: Date.now() - 86400000, rooftop: Date.now() - 80000000, laundromat: 0, junction: 0, studio: 0, festival: 0 },
+      crateLane: { crates: 3, favourites: ['crate-07'] },
+      arcade: { highScores: { 'beat-catch': 1820 } },
+      echoStudio: { lastOpened: 'song-blockparty', sessions: 4 },
+    },
+    venues: {},
+  });
+
+  // ---------------------------------------------------------------------------
+  // Host adapter handed to RC.studio.mount()
+  // ---------------------------------------------------------------------------
+  const SKIN = ['#F6D3B3', '#E8B48A', '#C98B5E', '#9A6440', '#6B4329'];
+  const HAIR_COLOR = ['#1F1A24', '#5B3A21', '#B5651D', '#E3B44A', '#E8338A'];
+  const TOP = ['#2E56E8', '#E8338A', '#12A383', '#FFB81C', '#7A4DE0', '#1B1838'];
+  // Figure drawing in the same 100 x 160 box and style as Riff City 1.0.0's characters.
+  // Soft, rounded cartoon characters in a 100 x 160 box (feet at y = 156). Same layout as before, so
+  // accessories and studio gear line up. Colours get a gentle top-light shade; eyes have highlights.
+  const shade = (hex, f) => {
+    const n = parseInt(hex.slice(1), 16), c = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    return '#' + c.map((v) => Math.round(f > 1 ? v + (255 - v) * (f - 1) : v * f).toString(16).padStart(2, '0')).join('');
+  };
+  const grad = (id, hex) => `<radialGradient id="${id}" cx="38%" cy="30%" r="75%"><stop offset="0" stop-color="${shade(hex, 1.18)}"/><stop offset="0.65" stop-color="${hex}"/><stop offset="1" stop-color="${shade(hex, 0.78)}"/></radialGradient>`;
+  H.figure = (o, wear) => {
+    const ink = '#2B2547';
+    const skin = SKIN[(o.skin || 0) % 5]; const hairC = HAIR_COLOR[(o.hairColor || 0) % 5]; const top = o.topColor || TOP[(o.top || 0) % 6];
+    const gs = 'fs' + skin.slice(1), gt = 'ft' + top.slice(1), gh = 'fh' + hairC.slice(1);
+    const defs = `<defs>${grad(gs, skin)}${grad(gt, top)}${grad(gh, hairC)}</defs>`;
+    const hairBack = { 1: `<circle cx="50" cy="37" r="28" fill="url(#${gh})"/>`, 3: `<path d="M25 40 Q25 26 50 26 Q75 26 75 40 L76 74 Q63 80 50 78 Q37 80 24 74Z" fill="url(#${gh})"/>` }[o.hair] || '';
+    const hairFront = {
+      0: `<path d="M28 40 Q27 15 50 14 Q73 15 72 40 Q66 24 52 25 Q38 25 28 40Z" fill="url(#${gh})"/>`,
+      1: `<path d="M28 36 Q28 16 50 16 Q72 16 72 36 Q64 26 56 29 Q50 22 44 29 Q36 26 28 36Z" fill="url(#${gh})"/>`,
+      2: `<circle cx="50" cy="11" r="10" fill="url(#${gh})"/><path d="M28 40 Q28 17 50 17 Q72 17 72 40 Q64 27 50 27 Q36 27 28 40Z" fill="url(#${gh})"/>`,
+      3: `<path d="M27 44 Q26 15 50 15 Q74 15 73 44 Q68 25 50 26 Q32 25 27 44Z" fill="url(#${gh})"/>`,
+      4: `<path d="M30 33 Q33 19 50 19 Q67 19 70 33 Q60 26 50 26 Q40 26 30 33Z" fill="${hairC}" opacity="0.45"/>`,
+    }[o.hair] || '';
+    const acc = {
+      headphones: `<path d="M26 40 Q26 12 50 12 Q74 12 74 40" fill="none" stroke="${ink}" stroke-width="4" stroke-linecap="round"/><rect x="19" y="33" width="11" height="17" rx="5" fill="#E8338A" stroke="${ink}" stroke-width="2"/><rect x="70" y="33" width="11" height="17" rx="5" fill="#E8338A" stroke="${ink}" stroke-width="2"/>`,
+      shades: `<rect x="33" y="35" width="14" height="9" rx="4" fill="${ink}"/><rect x="53" y="35" width="14" height="9" rx="4" fill="${ink}"/><rect x="46" y="37" width="8" height="2" fill="${ink}"/><path d="M36 37 l4 0" stroke="#fff" stroke-width="1.5" opacity="0.7"/>`,
+      beanie: `<path d="M27 34 Q28 9 50 9 Q72 9 73 34Z" fill="#12A383" stroke="${ink}" stroke-width="2"/><rect x="25" y="30" width="50" height="8" rx="4" fill="#0E8A6E" stroke="${ink}" stroke-width="2"/><circle cx="50" cy="8" r="4" fill="#0E8A6E"/>`,
+      cap: `<path d="M28 32 Q29 12 50 12 Q71 12 72 32Z" fill="#FFB81C" stroke="${ink}" stroke-width="2"/><path d="M50 30 L84 30 Q85 36 72 35 L50 35Z" fill="#FFB81C" stroke="${ink}" stroke-width="2"/>`,
+      star: `<path d="M64 84 l3 6 6 1 -4.5 4 1 6 -5.5 -3 -5.5 3 1 -6 -4.5 -4 6 -1Z" fill="#FFB81C" stroke="${ink}" stroke-width="1.5"/>`,
+      crown: `<path d="M32 22 L36 6 L44 16 L50 4 L56 16 L64 6 L68 22Z" fill="#FFB81C" stroke="${ink}" stroke-width="2"/>`,
+    }[o.accessory] || '';
+    const w = wear || [];
+    const headStudio = w.some((id) => S.REWARDS[id] && S.REWARDS[id].slot === 'head');
+    const studioArt = S.WEAR_ORDER.filter((id) => w.includes(id)).map((id) => S.WEAR_ART[id]).join('');
+    const eyes = o.accessory === 'shades' ? '' : `<g class="fig-eyes"><ellipse cx="42" cy="40" rx="3.6" ry="4.2" fill="#fff"/><ellipse cx="58" cy="40" rx="3.6" ry="4.2" fill="#fff"/><circle cx="42.6" cy="40.8" r="2.5" fill="${ink}"/><circle cx="58.6" cy="40.8" r="2.5" fill="${ink}"/><circle cx="43.4" cy="39.6" r="0.9" fill="#fff"/><circle cx="59.4" cy="39.6" r="0.9" fill="#fff"/></g>`;
+    const brows = o.accessory === 'shades' ? '' : `<path d="M38 33.5 Q42 31.5 46 33.5 M54 33.5 Q58 31.5 62 33.5" fill="none" stroke="${shade(hairC, 0.8)}" stroke-width="1.8" stroke-linecap="round"/>`;
+    return `${defs}<ellipse cx="50" cy="157" rx="25" ry="3.5" fill="#000" opacity="0.14"/><g class="fig-body">
+      <rect x="36" y="110" width="12" height="40" rx="6" fill="#2F2B5C"/><rect x="52" y="110" width="12" height="40" rx="6" fill="#2F2B5C"/>
+      <path d="M30 147 Q30 142 37 142 L48 142 Q51 142 51 147 L51 152 Q51 155 47 155 L33 155 Q30 155 30 152Z" fill="${ink}"/><path d="M49 147 Q49 142 52 142 L63 142 Q70 142 70 147 L70 152 Q70 155 67 155 L53 155 Q49 155 49 152Z" fill="${ink}"/>
+      <path d="M34 77 Q24 88 21 103" stroke="url(#${gt})" stroke-width="11" stroke-linecap="round" fill="none"/><circle cx="21" cy="105" r="6.5" fill="url(#${gs})"/>
+      <path d="M66 77 Q76 88 79 103" stroke="url(#${gt})" stroke-width="11" stroke-linecap="round" fill="none"/><circle cx="79" cy="105" r="6.5" fill="url(#${gs})"/>
+      <path d="M31 80 Q31 67 44 67 L56 67 Q69 67 69 80 L69 110 Q69 119 60 119 L40 119 Q31 119 31 110Z" fill="url(#${gt})" stroke="${shade(top, 0.7)}" stroke-width="1.5"/>
+      <path d="M44 67 Q50 73 56 67" fill="none" stroke="${shade(top, 0.7)}" stroke-width="1.5"/>
+      <rect x="45" y="57" width="10" height="12" rx="3" fill="${shade(skin, 0.9)}"/>
+      <g class="fig-head">${hairBack}<ellipse cx="28.5" cy="42" rx="3.5" ry="5" fill="${shade(skin, 0.92)}"/><ellipse cx="71.5" cy="42" rx="3.5" ry="5" fill="${shade(skin, 0.92)}"/>
+      <ellipse cx="50" cy="40" rx="21.5" ry="22" fill="url(#${gs})" stroke="${shade(skin, 0.72)}" stroke-width="1.2"/>${hairFront}${brows}${eyes}
+      <path d="M44 49 Q50 55 56 49" fill="none" stroke="${ink}" stroke-width="2.2" stroke-linecap="round"/>
+      <ellipse cx="36" cy="47.5" rx="3.6" ry="2.3" fill="#FF6FA5" opacity="0.32"/><ellipse cx="64" cy="47.5" rx="3.6" ry="2.3" fill="#FF6FA5" opacity="0.32"/>
+      ${o.accessory === 'star' || (headStudio && ['headphones', 'cap', 'beanie', 'crown'].includes(o.accessory)) ? '' : acc}</g>
+      ${o.accessory === 'star' ? acc : ''}${studioArt}</g>`;
+  };
+
+  function host() {
+    const d = env.data;
+    return {
+      character: () => d.character,
+      renderFigure: (look, wear) => H.figure(look, wear),
+      wardrobe: {
+        grant(id) { if (!d.wardrobe.owned.includes(id)) d.wardrobe.owned.push(id); },
+        equip(id) { const slot = (S.REWARDS[id] || {}).slot || 'misc'; if (!d.wardrobe.owned.includes(id)) return; d.wardrobe.worn[slot] = id; },
+        unequip(id) { Object.keys(d.wardrobe.worn).forEach((k) => { if (d.wardrobe.worn[k] === id) d.wardrobe.worn[k] = null; }); },
+        isWorn: (id) => Object.values(d.wardrobe.worn).includes(id),
+        wornStudio: () => Object.values(d.wardrobe.worn).filter((id) => id && id.startsWith('wear.')),
+      },
+      songs: {
+        list: () => d.songs.map((s) => ({ id: s.id, title: s.title })),
+        get: (id) => { const s = d.songs.find((x) => x.id === id); return s ? clone(s) : null; },
+        hash: (song) => hashStr(JSON.stringify(song)),
+        stems: (song) => {
+          const A = S.audio;
+          const step = 60 / song.bpm / 4;
+          const len = song.bars * 16 * step;
+          const key = 'city:' + hashStr(JSON.stringify(song));
+          const notes = (arr) => arr.map(([st, l, m]) => ({ t: st * step, d: l * step, m }));
+          return {
+            len,
+            list: [
+              { name: 'drums', key: key + ':drums', fn: (sr) => A.synthDrums(sr, song.drums, song.bpm, song.bars) },
+              { name: 'bass', key: key + ':bass', fn: (sr) => A.synthBass(sr, notes(song.bass), len + 0.5) },
+              { name: 'chords', key: key + ':chords', fn: (sr) => A.synthKeys(sr, song.chords.flatMap((c, i) => CHORD_TONES[c].map((m) => ({ t: i * 8 * step, d: 7 * step, m, a: 0.45 }))), len + 0.5) },
+              { name: 'melody', key: key + ':melody', fn: (sr) => A.synthKeys(sr, notes(song.melody), len + 0.5, { gain: 0.24 }) },
+            ],
+          };
+        },
+      },
+      venue: {
+        load: (id) => (d.venues && d.venues[id] ? clone(d.venues[id]) : null),
+        save: (id, slice) => {
+          const next = clone(d);
+          next.venues = next.venues || {};
+          next.venues[id] = slice;
+          const r = H.write(next);
+          if (r.ok) { env.data = next; rebind(); }
+          return Promise.resolve(r);
+        },
+      },
+      exitToMap: () => showMap(),
+      text: {
+        exit: '← Home', eyebrow: 'Studio Street · your studio',
+        wardrobe: 'Studio gear is yours to keep. Whatever you wear here shows on your engineer on the home screen too.',
+        songsHeading: 'Or open one of your songs as a separate session version',
+        songsOriginal: 'The original song on your home screen stays exactly as it is.',
+      },
+    };
+  }
+  let liveHost = null;
+  // After a successful write, the host must keep pointing at the stored data object.
+  function rebind() { const fresh = host(); Object.assign(liveHost, fresh); Object.assign(liveHost.wardrobe, fresh.wardrobe); Object.assign(liveHost.songs, fresh.songs); Object.assign(liveHost.venue, fresh.venue); }
+
+  // ---------------------------------------------------------------------------
+  // Screens: create character, city map, studio
+  // ---------------------------------------------------------------------------
+  const app = () => document.getElementById('h-app');
+  function boot() {
+    env = parseEnv(readRaw(KEY));
+    const pl = document.getElementById('h-profile'); if (pl) pl.textContent = H.profile === 'A' ? '' : 'Profile ' + H.profile;
+    if (!env) { showCreate(); return; }
+    applyPrefs();
+    const place = recall();
+    if (place && place.where === 'studio') enterStudio(place); else showMap();
+  }
+  H.boot = boot;
+
+  // ---------------------------------------------------------------------------
+  // Character: create, or edit later. Every look option is a plain choice (no dragging).
+  // ---------------------------------------------------------------------------
+  const LOOK_OPTS = {
+    skin: ['Lightest', 'Light', 'Medium', 'Deep', 'Deepest'],
+    hair: ['Short', 'Curls', 'Bun', 'Long', 'Shaved'],
+    hairColor: ['Black', 'Brown', 'Auburn', 'Blond', 'Pink'],
+    top: ['Blue', 'Pink', 'Green', 'Gold', 'Purple', 'Navy'],
+    accessory: [['none', 'None'], ['shades', 'Shades'], ['beanie', 'Beanie'], ['cap', 'Cap'], ['star', 'Star pin'], ['crown', 'Crown']],
+  };
+  function characterForm(start, onSave, saveLabel, extra) {
+    const look = Object.assign({ skin: 2, hair: 1, hairColor: 2, top: 4, accessory: 'shades' }, start.look);
+    const name = h('input', { type: 'text', id: 'h-name', value: start.name, maxlength: 30, 'aria-label': 'Name' });
+    const prev = h('div.h-prev');
+    const draw = () => { prev.replaceChildren(svg(`<svg viewBox="0 0 100 160" width="96" height="154" aria-hidden="true">${H.figure(look, start.wear || [])}</svg>`)); };
+    const pick = (label, key) => {
+      const opts = LOOK_OPTS[key].map((o, i) => (Array.isArray(o) ? o : [i, o]));
+      const sel = h('select', { 'aria-label': label, dataset: { look: key } }, opts.map(([v, t]) => h('option', { value: v }, t)));
+      sel.value = String(look[key]);
+      sel.addEventListener('change', () => { look[key] = key === 'accessory' ? sel.value : Number(sel.value); draw(); });
+      return h('label.h-field', h('span', label), sel);
+    };
+    draw();
+    return h('div.h-row.h-charform', prev, h('div.h-fields', h('label.h-field', h('span', 'Name'), name),
+      pick('Skin', 'skin'), pick('Hair', 'hair'), pick('Hair colour', 'hairColor'), pick('Top', 'top'), pick('Extra', 'accessory'),
+      h('div.h-row', h('button.btn.primary', { id: 'h-create', onclick: () => onSave((name.value || '').trim() || 'Engineer', Object.assign({}, look)) }, saveLabel), extra || null)));
+  }
+
+  function showCreate() {
+    if (RC.studio.unmount) RC.studio.unmount();
+    const el = clear(app());
+    el.appendChild(h('section.h-home',
+      h('header.h-hero', h('p.h-logo', h('span', 'IN THE'), h('span', 'STUDIO')), h('p.h-tag', 'Become a recording engineer. Patch the cables, place the mics, shape the sound, and make the record.')),
+      h('section.h-card', h('h1', 'Make your engineer'),
+        h('p', 'Pick a name and a look. You can change them any time from the home screen.'),
+        characterForm({ name: '', look: {} }, (nm, look) => {
+          const r = H.write(H.newData(nm, look));
+          if (!r.ok) { alertBox('Could not save your engineer: ' + r.reason); return; }
+          showMap();
+        }, 'Start', h('button.btn', { id: 'h-restore-empty', onclick: () => pickRestore() }, 'Restore from a backup instead')))));
+    const n = document.getElementById('h-name'); if (n) n.focus();
+  }
+
+  function showEditCharacter() {
+    const el = clear(app());
+    const d = env.data;
+    el.appendChild(h('section.h-home', h('section.h-card', h('h1', 'Edit your engineer'),
+      characterForm({ name: d.character.name, look: d.character.look, wear: wornIds(d) }, (nm, look) => {
+        const next = clone(d); next.character = { name: nm, look };
+        const r = H.write(next);
+        if (!r.ok) { alertBox('Not saved: ' + r.reason + '. Nothing was changed.'); return; }
+        showMap(); toast('Saved.');
+      }, 'Save changes', h('button.btn', { onclick: () => showMap() }, 'Cancel')))));
+  }
+  const wornIds = (d) => Object.values(d.wardrobe.worn).filter((x) => x && x.startsWith('wear.'));
+
+  // ---------------------------------------------------------------------------
+  // Home screen
+  // ---------------------------------------------------------------------------
+  let songPlayer = null;
+  function playSong(song, btn) {
+    const A = S.audio;
+    if (!songPlayer) songPlayer = A.player('home-song');
+    if (songPlayer.playing && btn.dataset.on === '1') { songPlayer.stop(); return; }
+    document.querySelectorAll('.h-song button[data-on="1"]').forEach((b) => { b.dataset.on = '0'; b.textContent = '▶ Play'; });
+    const stems = host().songs.stems(clone(song));
+    songPlayer.play(S.mixer.graph(stems.list, S.mixer.defaultMix(stems.list.map((x) => x.name)), { len: stems.len }), { onEnd: () => { btn.dataset.on = '0'; btn.textContent = '▶ Play'; } });
+    btn.dataset.on = '1'; btn.textContent = '■ Stop';
+    setTimeout(() => { if (songPlayer.playing && btn.dataset.on === '1') { songPlayer.stop(); btn.dataset.on = '0'; btn.textContent = '▶ Play'; } }, 12000);
+  }
+
+  function showMap() {
+    if (RC.studio.unmount) RC.studio.unmount();
+    if (env) remember({ where: 'map' });
+    S.audio.stopAll && S.audio.stopAll();
+    applyPrefs();
+    const el = clear(app());
+    const d = env.data;
+    const worn = wornIds(d);
+    const studio = d.venues && d.venues.studio;
+    const chk = studio ? S.save.check(studio) : null;
+    const sum = chk && chk.ok ? S.save.summary(chk.slice) : null;
+    const place = recall();
+    const prefs = d.prefs || {};
+    const setPref = (k, v) => {
+      const next = clone(env.data); next.prefs = Object.assign({}, next.prefs, { [k]: v });
+      const r = H.write(next);
+      if (!r.ok) { toast('Not saved: ' + r.reason, 'warn'); return; }
+      applyPrefs(); toast('Saved.');
+    };
+    el.appendChild(h('section.h-home',
+      h('header.h-hero', h('p.h-logo', h('span', 'IN THE'), h('span', 'STUDIO')), h('p.h-tag', 'Become a recording engineer. Patch the cables, place the mics, shape the sound, and make the record.')),
+      h('div.h-row.h-who', svg(`<svg viewBox="0 0 100 160" width="90" height="144" role="img" aria-label="${S.esc(d.character.name)}">${H.figure(d.character.look, worn)}</svg>`),
+        h('div.h-whotext', h('p.h-eyebrow', chk && chk.ok ? S.save.rank(chk.slice).title : 'Trainee'), h('h1', d.character.name),
+          h('p.small', 'Wearing: ' + (worn.length ? worn.map((w) => S.REWARDS[w].name).join(', ') : 'your own outfit') + '. Songs: ' + d.songs.length + '.'),
+          sum ? h('ul.h-stats', h('li', h('b', sum.activitiesDone + '/12'), ' activities'), h('li', h('b', sum.hatched + '/5'), ' creatures'), h('li', h('b', String(sum.wearables + sum.decor)), ' rewards'), h('li', h('b', String(sum.sessions)), ' saved mixes')) : h('p.small', 'Your first session is waiting.'),
+          h('button.btn.small', { id: 'h-edit-char', onclick: showEditCharacter }, '✎ Edit name and look'))),
+      h('button.h-place.studio', { id: 'h-go-studio', onclick: () => enterStudio(place && place.where === 'studio' ? place : null) },
+        h('b', '🎧 ' + (sum && sum.jobsDone ? 'Back to the studio' : 'Enter the studio')),
+        h('small', sum ? (sum.jobsDone ? sum.activitiesDone + ' of 12 activities done · ' + sum.hatched + ' of 5 Sound Eggs hatched' : 'Benny has your first job ready at the Patch Wall') : 'Benny has your first job ready at the Patch Wall')),
+      h('section.h-card', h('h2', 'Your songs'),
+        h('p.small', 'In the studio, Free Mix can open any of these as a separate session version. The originals here never change.'),
+        h('ul.h-songs', d.songs.map((sg) => {
+          const b = h('button.btn.small', { type: 'button', dataset: { song: sg.id }, onclick: () => playSong(sg, b) }, '▶ Play');
+          return h('li.h-song', h('span', h('b', sg.title), h('small', ' · ' + sg.bpm + ' BPM')), b);
+        }))),
+      h('section.h-card', h('h2', 'Settings'),
+        h('label.h-check', h('input', { type: 'checkbox', id: 'h-pref-motion', checked: Boolean(prefs.reducedMotion), onchange: (e) => setPref('reducedMotion', e.target.checked) }), h('span', 'Reduce motion (no spinning reels, blinking lights or animated scopes)')),
+        h('p.small', 'Listening volume and visual help are inside the studio. Visual help earns the same rewards.')),
+      h('section.h-card', h('h2', 'Saves and backups'),
+        h('p.small', 'Saved automatically in this browser. Last saved ' + new Date(env.savedAt).toLocaleString() + ' (revision ' + env.rev + '). A backup file holds everything: your engineer, songs, studio progress, rewards and mixes.'),
+        h('div.h-row',
+          h('button.btn', { id: 'h-backup', onclick: downloadBackup }, '⬇ Download a backup'),
+          h('button.btn', { id: 'h-restore', onclick: () => pickRestore() }, '⬆ Restore from a backup…'),
+          readRaw(PREV) ? h('button.btn', { id: 'h-recover', onclick: recoverPrev }, '↶ Recover the save from before the last restore') : null)),
+      h('details.h-tools', h('summary', 'Advanced: profiles and test tools'),
+        h('p.small', 'Profile ' + H.profile + '. Each profile is a separate save slot in this browser.'),
+        h('div.h-row',
+          h('a.btn.small', { href: '?profile=' + (H.profile === 'A' ? 'B' : 'A') }, 'Switch to profile ' + (H.profile === 'A' ? 'B' : 'A')),
+          h('button.btn.small', { id: 'h-sim-full', onclick: () => { test.failWrites = 3; toast('Next 3 writes will fail as if storage is full.'); } }, 'Simulate full storage'),
+          h('button.btn.small', { id: 'h-sim-corrupt', onclick: () => { test.corruptNextWrite = true; toast('The next save write will be cut short.'); } }, 'Simulate a failed write'))),
+      h('footer.h-foot', 'In the Studio ' + S.VERSION + ' · runs entirely in this browser · no microphone, uploads or accounts')));
+  }
+  function applyPrefs() {
+    const on = Boolean(env && env.data.prefs && env.data.prefs.reducedMotion);
+    document.documentElement.classList.toggle('reduce-motion', on);
+  }
+
+  // Where the player is: kept in its own key (a convenience, not part of the save or backups).
+  function remember(place) { try { ls().setItem(PLACE, JSON.stringify(place)); } catch (e) { /* only a convenience */ } }
+  function recall() { try { const p = JSON.parse(readRaw(PLACE) || 'null'); return p && typeof p === 'object' ? p : null; } catch (e) { return null; } }
+  const RESUMABLE = ['lobby', 'room', 'lounge', 'lab', 'golden', 'freemix', 'showcase'];
+  S.bus.on('screen', ({ name, arg }) => {
+    if (RESUMABLE.includes(name)) remember({ where: 'studio', screen: name, arg: typeof arg === 'string' ? arg : null });
+    else if (name === 'job' && S.jobs[arg]) remember({ where: 'studio', screen: 'room', arg: S.jobs[arg].room, job: arg });
+    else if (name === 'done') remember({ where: 'studio', screen: 'lobby', arg: null });
+  });
+
+  function enterStudio(place) {
+    const el = clear(app());
+    const mountEl = h('div', { id: 'its-root' });
+    el.appendChild(mountEl);
+    liveHost = host();
+    S.mount(mountEl, liveHost);
+    if (place && RESUMABLE.includes(place.screen) && place.screen !== 'lobby' && (place.screen !== 'room' || S.ROOMS[place.arg])) S.go(place.screen, place.arg || undefined);
+    if (place && place.job && S.jobs[place.job]) {
+      const t = S.jobs[place.job].title;
+      setTimeout(() => S.ui.toast('Welcome back. You were in the middle of ' + t + ': its checklist starts fresh, and everything you finished or earned is saved.'), 60);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Backup and restore
+  // ---------------------------------------------------------------------------
+  const b64e = (str) => btoa(unescape(encodeURIComponent(str)));
+  const b64d = (str) => decodeURIComponent(escape(atob(str)));
+  H.makeBackup = (data) => {
+    const body = { format: 'ITS-HARNESS-BACKUP', fv: H.FV, createdAt: Date.now(), profile: H.profile, data };
+    body.check = hashStr(JSON.stringify(data));
+    return H.BACKUP_PREFIX + b64e(JSON.stringify(body));
+  };
+  // Parse and validate a backup. Never touches storage.
+  H.readBackup = (text) => {
+    const t = String(text || '').trim();
+    if (!t.startsWith(H.BACKUP_PREFIX)) return { ok: false, error: 'This file isn\'t an In the Studio test backup (it doesn\'t start with ' + H.BACKUP_PREFIX + ').' };
+    let body;
+    try { body = JSON.parse(b64d(t.slice(H.BACKUP_PREFIX.length))); } catch (e) { return { ok: false, error: 'This backup is damaged: it can\'t be decoded.' }; }
+    if (!body || body.format !== 'ITS-HARNESS-BACKUP' || typeof body.data !== 'object') return { ok: false, error: 'This backup is damaged: required parts are missing.' };
+    if (!Number.isInteger(body.fv) || body.fv > H.FV) return { ok: false, newer: true, error: 'This backup was made by a newer version (format ' + body.fv + '). This build reads format ' + H.FV + '. Nothing was changed.' };
+    if (hashStr(JSON.stringify(body.data)) !== body.check) return { ok: false, error: 'This backup is damaged: its contents don\'t match its checksum.' };
+    const d = body.data;
+    if (!d.character || typeof d.character.name !== 'string' || !Array.isArray(d.songs) || !d.wardrobe || !d.city) return { ok: false, error: 'This backup is damaged: the character, songs, wardrobe or city progress is missing.' };
+    let studio = null;
+    if (d.venues && d.venues.studio) {
+      const r = S.save.check(d.venues.studio);
+      if (!r.ok) return { ok: false, newer: r.newer, error: (r.newer ? '' : 'The studio part of this backup is damaged. ') + r.error + ' Nothing was changed.' };
+      studio = r.slice;
+    }
+    return { ok: true, body, data: d, studio };
+  };
+
+  function downloadBackup() {
+    const fresh = parseEnv(readRaw(KEY));
+    if (!fresh) { toast('Nothing saved yet.'); return; }
+    const text = H.makeBackup(fresh.data);
+    const blob = new Blob([text], { type: 'text/plain' });
+    const a = h('a', { href: URL.createObjectURL(blob), download: 'In the Studio test backup - ' + fresh.data.character.name.replace(/[^A-Za-z0-9 -]/g, '') + ' - ' + new Date().toISOString().slice(0, 10) + '.txt' });
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    toast('Backup downloaded. It includes your character, songs, city progress and all your studio work.');
+  }
+
+  function pickRestore() {
+    const input = h('input', { type: 'file', accept: '.txt,text/plain', id: 'h-file', style: { position: 'fixed', left: '-9999px' } });
+    input.addEventListener('change', async () => {
+      const f = input.files && input.files[0];
+      input.remove();
+      if (!f) return;
+      const text = await f.text();
+      previewRestore(text);
+    });
+    document.body.appendChild(input);
+    input.click();
+  }
+  H.previewRestore = previewRestore;
+  function previewRestore(text) {
+    const r = H.readBackup(text);
+    if (!r.ok) { dialog('Can\'t restore this backup', h('p', { id: 'h-restore-error' }, r.error), [h('button.btn.primary', { onclick: closeDialog }, 'OK')]); return; }
+    const d = r.data; const sum = r.studio ? S.save.summary(r.studio) : null;
+    const cur = env ? env.data : null;
+    dialog('Restore this backup?', h('div', { id: 'h-preview' },
+      h('div.h-row', svg(`<svg viewBox="0 0 100 160" width="70" height="112" aria-hidden="true">${H.figure(d.character.look, Object.values(d.wardrobe.worn || {}).filter((x) => x && x.startsWith('wear.')))}</svg>`),
+        h('ul', h('li', 'Character: ', h('b', d.character.name)), h('li', 'Songs: ' + d.songs.length + ' (' + d.songs.map((s) => s.title).join(', ') + ')'),
+          h('li', 'Settings and every other part of the save are included'),
+          h('li', 'Studio: ' + (sum ? sum.activitiesDone + '/12 activities, ' + sum.wearables + ' wearables, ' + sum.decor + ' decorations, ' + sum.hatched + ' creatures, ' + sum.sessions + ' session versions' : 'not visited yet')),
+          h('li', 'Backup made ' + new Date(r.body.createdAt).toLocaleString()))),
+      h('p.small', cur ? 'This replaces profile ' + H.profile + ' (' + cur.character.name + '). The current save is kept as a recoverable copy first.' : 'Profile ' + H.profile + ' is empty.')),
+      [h('button.btn', { id: 'h-restore-cancel', onclick: () => { closeDialog(); toast('Restore cancelled. Nothing was changed.'); } }, 'Cancel'),
+        h('button.btn.primary', { id: 'h-restore-confirm', onclick: () => doRestore(r.data) }, 'Restore')]);
+  }
+  function doRestore(data) {
+    closeDialog();
+    const res = H.write(clone(data), { keepPrev: true, kind: 'restore' });
+    if (!res.ok) { dialog('Restore did not complete', h('p', { id: 'h-restore-error' }, 'Nothing was replaced: ' + res.reason + '.'), [h('button.btn.primary', { onclick: closeDialog }, 'OK')]); return; }
+    env = parseEnv(readRaw(KEY));
+    showMap();
+    toast('Restore complete — storage confirmed the write (revision ' + env.rev + ').', 'ok');
+  }
+  function recoverPrev() {
+    const prev = parseEnv(readRaw(PREV));
+    if (!prev) { toast('No previous save to recover.'); return; }
+    const curRaw = readRaw(KEY);
+    const res = H.write(prev.data, { keepPrev: false, kind: 'recover' });
+    if (res.ok) { try { ls().setItem(PREV, curRaw); } catch (e) { /* the recovered save is in place either way */ } showMap(); toast('Recovered the save from before the restore. (The restored one is now the recoverable copy.)'); }
+    else toast('Could not recover: ' + res.reason, 'warn');
+  }
+
+  // ---------------------------------------------------------------------------
+  // Small UI bits
+  // ---------------------------------------------------------------------------
+  function toast(msg, kind) {
+    const box = document.getElementById('h-toasts');
+    const t = h('div.h-toast' + (kind ? '.' + kind : ''), { role: 'status' }, msg);
+    box.appendChild(t);
+    setTimeout(() => t.remove(), 5000);
+  }
+  let dlg = null;
+  function dialog(title, body, actions) {
+    closeDialog();
+    dlg = h('div.h-shade', h('div.h-dialog', { role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('h2', title), body, h('div.h-row.h-actions', actions)));
+    document.body.appendChild(dlg);
+    const b = dlg.querySelector('.h-actions button'); if (b) b.focus();
+  }
+  function closeDialog() { if (dlg) { dlg.remove(); dlg = null; } }
+  function alertBox(msg) { dialog('Something went wrong', h('p', msg), [h('button.btn.primary', { onclick: closeDialog }, 'OK')]); }
+
+  document.addEventListener('DOMContentLoaded', boot);
+})(globalThis.RC || (globalThis.RC = {}));

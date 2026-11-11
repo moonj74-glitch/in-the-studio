@@ -1,0 +1,279 @@
+/* In the Studio — the venue's save slice, reward catalogue and one-time awards.
+   The slice is designed to live at venues.studio inside the city save, with its own
+   version number (v) so future venues can sit beside it under venues.<id>.
+   Every one-time item is an entry in a map keyed by id, so replaying a job or
+   restoring a backup can never hand out the same item twice. */
+(function (RC) {
+  'use strict';
+  const S = RC.studio;
+  const { clone, clamp } = S.util;
+
+  S.JOB_IDS = ['first', 'where', 'cable', 'mic', 'room', 'hotline', 'taketwo', 'reverb', 'echo', 'flange', 'comp', 'makeroom', 'finale'];
+  // The twelve listed activities (the first session is the opening job before them).
+  S.ACTIVITY_IDS = S.JOB_IDS.filter((id) => id !== 'first');
+
+  S.REWARDS = {
+    'wear.headphones': { kind: 'wearable', slot: 'head', name: 'Engineer headphones', from: 'First session: "I can\'t hear myself"' },
+    'wear.lanyard': { kind: 'wearable', slot: 'neck', name: 'Session lanyard', from: 'Where\'s the Sound?' },
+    'wear.cablenecklace': { kind: 'wearable', slot: 'neck', name: 'Patch-cable necklace', from: 'Cable Crew' },
+    'wear.goldpin': { kind: 'wearable', slot: 'pin', name: 'Golden Ears pin', from: 'Five right answers in Golden Ears' },
+    'wear.jacket': { kind: 'wearable', slot: 'top', name: 'Studio crew jacket', from: 'The Session Finale' },
+    'wear.cap': { kind: 'wearable', slot: 'head', name: 'Producer cap', from: 'Finish all twelve studio activities' },
+    'wear.rainbow': { kind: 'wearable', slot: 'head', name: 'Rainbow-cable headphones', from: 'Collect all five rare creature variants' },
+    'decor.onair': { kind: 'decor', name: 'ON AIR light', from: 'Mic Detective' },
+    'decor.lavalamp': { kind: 'decor', name: 'Lava lamp', from: 'Room Rescue' },
+    'decor.talkback': { kind: 'decor', name: 'Talkback mic', from: 'Headphone Hotline' },
+    'decor.tapemachine': { kind: 'decor', name: 'Reel-to-reel tape machine', from: 'Take Two!' },
+    'decor.diffuser': { kind: 'decor', name: 'Wooden diffuser', from: 'Reverb Rooms' },
+    'decor.echoplex': { kind: 'decor', name: 'Tape echo box', from: 'Echo Courier' },
+    'decor.jetposter': { kind: 'decor', name: 'Jet poster', from: 'Flange Flight' },
+    'decor.cassettes': { kind: 'decor', name: 'Cassette wall', from: 'Compression Coach' },
+    'decor.panel': { kind: 'decor', name: 'Acoustic panel', from: 'Make Some Room' },
+    'decor.goldrecord': { kind: 'decor', name: 'Gold record', from: 'The Session Finale' },
+    'decor.patchbay': { kind: 'decor', name: 'Mini patch bay', from: 'Cable Crew' },
+    'decor.platinum': { kind: 'decor', name: 'Platinum record', from: 'Hatch all five Sound Eggs' },
+  };
+
+  // Sound Eggs. Each one has a predictable route: the hatch list and the rare clue are shown on the shelf.
+  S.EGGS = {
+    reverb: {
+      name: 'Reverb Egg', creature: 'Hallowisp', rareName: 'Cathedral Hallowisp', from: 'reverb',
+      sound: 'a soft "ooo" that hangs in the air',
+      hatch: [{ id: 'job:reverb', text: 'Finish both Reverb Rooms briefs' }, { id: 'lab:reverb', text: 'Make a reverb experiment of your own in the Sound Lab' }],
+      rare: { id: 'rare:reverb', text: 'In the Sound Lab, try a reverb at least 5 seconds long with 80 ms or more of pre-delay.' },
+    },
+    echo: {
+      name: 'Echo Egg', creature: 'Yodelbat', rareName: 'Canyon Yodelbat', from: 'echo',
+      sound: 'a chirp that answers itself',
+      hatch: [{ id: 'job:echo', text: 'Finish Echo Courier' }, { id: 'lab:echo', text: 'Make an echo experiment of your own in the Sound Lab' }],
+      rare: { id: 'rare:echo', text: 'In the Sound Lab, set an echo that repeats at least six times you can hear.' },
+    },
+    flange: {
+      name: 'Flange Egg', creature: 'Jetfinch', rareName: 'Jet-Stream Jetfinch', from: 'flange',
+      sound: 'a whoosh that sweeps up and down',
+      hatch: [{ id: 'job:flange', text: 'Finish Flange Flight' }, { id: 'lab:flange', text: 'Make a flanger experiment of your own in the Sound Lab' }],
+      rare: { id: 'rare:flange', text: 'In the Sound Lab, run the flanger with feedback at 80% or more and a rate of 0.10 Hz or slower.' },
+    },
+    squeeze: {
+      name: 'Squeeze Egg', creature: 'Thumpkin', rareName: 'Velvet Thumpkin', from: 'comp',
+      sound: 'a thump that breathes in and out',
+      hatch: [{ id: 'job:comp', text: 'Finish Compression Coach' }, { id: 'ears:comp', text: 'Spot the compressed sound in Golden Ears' }],
+      rare: { id: 'rare:squeeze', text: 'In the Sound Lab, compress with a ratio of 10:1 or more and an attack of 30 ms or longer.' },
+    },
+    patch: {
+      name: 'Patch Egg', creature: 'Plugpup', rareName: 'Golden Plugpup', from: 'cable',
+      sound: 'a bright bleep-bloop',
+      hatch: [{ id: 'job:cable', text: 'Finish Cable Crew' }, { id: 'job:where', text: 'Finish Where\'s the Sound?' }],
+      rare: { id: 'rare:patch', text: 'Patch the bonus guitar line in Cable Crew (the second request after the main job).' },
+    },
+  };
+  S.EGG_IDS = Object.keys(S.EGGS);
+
+  // What each job hands out the first time it is finished.
+  S.JOB_REWARDS = {
+    first: ['wear.headphones'],
+    where: ['wear.lanyard'],
+    cable: ['wear.cablenecklace', 'decor.patchbay', 'egg.patch'],
+    mic: ['decor.onair'],
+    room: ['decor.lavalamp'],
+    hotline: ['decor.talkback'],
+    taketwo: ['decor.tapemachine'],
+    reverb: ['decor.diffuser', 'egg.reverb'],
+    echo: ['decor.echoplex', 'egg.echo'],
+    flange: ['decor.jetposter', 'egg.flange'],
+    comp: ['decor.cassettes', 'egg.squeeze'],
+    makeroom: ['decor.panel'],
+    finale: ['wear.jacket', 'decor.goldrecord'],
+  };
+
+  const LOUNGE_SPOTS = ['wall-left', 'wall-right', 'shelf-top', 'desk', 'floor', 'window'];
+  S.LOUNGE_SPOTS = LOUNGE_SPOTS;
+  const SESSION_KINDS = ['city-copy', 'finale', 'freemix'];
+  const MAX_SESSIONS = 40;
+
+  const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const isTs = (v) => Number.isFinite(v) && v >= 0;
+  const isStr = (v, max) => typeof v === 'string' && v.length <= (max || 200);
+
+  const save = {};
+  save.empty = () => ({
+    v: S.SAVE_V,
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+    jobs: {},          // jobId -> { done: ts of first finish (0 if never), plays, last, data }
+    awards: {},        // awardId -> ts. Wearables, decorations, egg.*, hatch.*, rare.*
+    flags: {},         // discovery flags: 'lab:reverb', 'ears:comp', 'rare:echo' ... -> ts
+    decor: {},         // lounge spot -> decor award id
+    sessions: [],      // studio session versions (copies of city songs, finale mixes, free mixes)
+    golden: { asked: 0, correct: 0 },
+    settings: { listenVolume: 0.8, assist: false, sfx: true },
+  });
+
+  // Validate and repair a slice. Never upgrades a slice from a newer venue version.
+  save.check = (raw) => {
+    if (!isObj(raw)) return { ok: false, error: 'The studio part of this save is missing or not readable.' };
+    if (!Number.isInteger(raw.v) || raw.v < 1) return { ok: false, error: 'The studio save has no version number.' };
+    if (raw.v > S.SAVE_V) return { ok: false, newer: true, error: 'This studio save comes from a newer version of In the Studio (save v' + raw.v + '). This build reads up to v' + S.SAVE_V + '.' };
+    const out = save.empty();
+    const problems = [];
+    out.createdAt = isTs(raw.createdAt) ? raw.createdAt : out.createdAt;
+    out.updatedAt = isTs(raw.updatedAt) ? raw.updatedAt : out.updatedAt;
+    if (isObj(raw.jobs)) {
+      for (const [id, j] of Object.entries(raw.jobs)) {
+        if (!S.JOB_IDS.includes(id) || !isObj(j)) { problems.push('job ' + id); continue; }
+        out.jobs[id] = {
+          done: isTs(j.done) ? j.done : 0,
+          plays: Number.isInteger(j.plays) && j.plays >= 0 ? j.plays : 0,
+          last: isTs(j.last) ? j.last : 0,
+          data: isObj(j.data) ? clone(j.data) : {},
+        };
+      }
+    } else if (raw.jobs !== undefined) problems.push('jobs');
+    const validAward = (id) => Boolean(S.REWARDS[id]) || /^(egg|hatch|rare)\.(reverb|echo|flange|squeeze|patch)$/.test(id);
+    if (isObj(raw.awards)) {
+      for (const [id, ts] of Object.entries(raw.awards)) { if (validAward(id) && isTs(ts)) out.awards[id] = ts; else problems.push('award ' + id); }
+    }
+    if (isObj(raw.flags)) {
+      for (const [id, ts] of Object.entries(raw.flags)) { if (/^[a-z]+:[a-z0-9-]+$/.test(id) && isTs(ts)) out.flags[id] = ts; else problems.push('flag ' + id); }
+    }
+    if (isObj(raw.decor)) {
+      for (const [spot, id] of Object.entries(raw.decor)) {
+        if (LOUNGE_SPOTS.includes(spot) && S.REWARDS[id] && S.REWARDS[id].kind === 'decor' && out.awards[id]) out.decor[spot] = id; else problems.push('decor ' + spot);
+      }
+    }
+    if (Array.isArray(raw.sessions)) {
+      const seen = new Set();
+      raw.sessions.slice(0, MAX_SESSIONS).forEach((s) => {
+        if (!isObj(s) || !isStr(s.id, 80) || seen.has(s.id) || !SESSION_KINDS.includes(s.kind) || !isStr(s.title, 80) || !isObj(s.mix)) { problems.push('session'); return; }
+        seen.add(s.id);
+        out.sessions.push({
+          id: s.id, kind: s.kind, title: s.title,
+          createdAt: isTs(s.createdAt) ? s.createdAt : Date.now(),
+          updatedAt: isTs(s.updatedAt) ? s.updatedAt : Date.now(),
+          source: isObj(s.source) && isStr(s.source.songId, 80) ? { songId: s.source.songId, songTitle: isStr(s.source.songTitle, 80) ? s.source.songTitle : '', songHash: isStr(s.source.songHash, 40) ? s.source.songHash : '' } : null,
+          song: isObj(s.song) ? clone(s.song) : null,
+          mix: save.checkMix(s.mix),
+          take: isObj(s.take) ? { mic: { dist: clamp(Number(s.take.mic && s.take.mic.dist) || 0.5, 0.05, 5), angle: clamp(Number(s.take.mic && s.take.mic.angle) || 0, -180, 180) }, noise: s.take.noise === true } : null,
+        });
+      });
+    }
+    if (isObj(raw.golden)) {
+      out.golden.asked = Number.isInteger(raw.golden.asked) && raw.golden.asked >= 0 ? raw.golden.asked : 0;
+      out.golden.correct = Number.isInteger(raw.golden.correct) && raw.golden.correct >= 0 ? Math.min(raw.golden.correct, out.golden.asked) : 0;
+    }
+    if (isObj(raw.settings)) {
+      if (Number.isFinite(raw.settings.listenVolume)) out.settings.listenVolume = clamp(raw.settings.listenVolume, 0, 1);
+      out.settings.assist = raw.settings.assist === true;
+      out.settings.sfx = raw.settings.sfx !== false; // added in 0.7: older saves default to on
+    }
+    return { ok: true, slice: out, problems };
+  };
+
+  const CH_KEYS = ['gain', 'pan', 'eqFreq', 'eqGain', 'rev', 'echo'];
+  save.checkMix = (m) => {
+    const out = { channels: {}, reverb: { decay: 1.2, predelay: 0.02, damp: 0.4 }, echo: { time: 0.35, feedback: 0.3 }, comp: null, master: 0 };
+    if (isObj(m.channels)) {
+      for (const [name, c] of Object.entries(m.channels)) {
+        if (!/^[a-z]+$/.test(name) || !isObj(c)) continue;
+        const ch = {};
+        CH_KEYS.forEach((k) => { if (Number.isFinite(c[k])) ch[k] = c[k]; });
+        ch.gain = clamp(ch.gain || 0, -40, 12); ch.pan = clamp(ch.pan || 0, -1, 1);
+        ch.eqFreq = clamp(ch.eqFreq || 1000, 60, 12000); ch.eqGain = clamp(ch.eqGain || 0, -12, 12);
+        ch.rev = clamp(ch.rev || 0, 0, 1); ch.echo = clamp(ch.echo || 0, 0, 1);
+        ch.mute = c.mute === true;
+        out.channels[name] = ch;
+      }
+    }
+    if (isObj(m.reverb)) out.reverb = { decay: clamp(+m.reverb.decay || 1.2, 0.2, 8), predelay: clamp(+m.reverb.predelay || 0, 0, 0.2), damp: clamp(+m.reverb.damp || 0, 0, 1) };
+    if (isObj(m.echo)) out.echo = { time: clamp(+m.echo.time || 0.35, 0.03, 1.5), feedback: clamp(+m.echo.feedback || 0, 0, 0.9) };
+    if (isObj(m.comp)) out.comp = { threshold: clamp(+m.comp.threshold || -20, -60, 0), ratio: clamp(+m.comp.ratio || 2, 1, 20), attack: clamp(+m.comp.attack || 0.01, 0, 1), release: clamp(+m.comp.release || 0.2, 0.01, 1) };
+    out.master = clamp(+m.master || 0, -24, 6);
+    return out;
+  };
+
+  save.has = (slice, id) => Boolean(slice.awards[id]);
+  // Grant a one-time item. Returns true only the first time.
+  save.grant = (slice, id) => {
+    if (slice.awards[id]) return false;
+    slice.awards[id] = Date.now();
+    return true;
+  };
+  save.flag = (slice, id) => {
+    if (slice.flags[id]) return false;
+    slice.flags[id] = Date.now();
+    return true;
+  };
+  save.cond = (slice, id) => {
+    if (id.startsWith('job:')) { const j = slice.jobs[id.slice(4)]; return Boolean(j && j.done); }
+    return Boolean(slice.flags[id]);
+  };
+  save.owned = (slice, kind) => Object.keys(slice.awards).filter((id) => S.REWARDS[id] && S.REWARDS[id].kind === kind);
+
+  // Re-check eggs and collection rewards. Returns the newly granted ids.
+  save.settle = (slice) => {
+    const got = [];
+    const g = (id) => { if (save.grant(slice, id)) got.push(id); };
+    S.EGG_IDS.forEach((id) => {
+      const egg = S.EGGS[id];
+      if (!slice.awards['egg.' + id]) return;
+      if (egg.hatch.every((c) => save.cond(slice, c.id))) g('hatch.' + id);
+      if (slice.awards['hatch.' + id] && save.cond(slice, egg.rare.id)) g('rare.' + id);
+    });
+    if (S.EGG_IDS.every((id) => slice.awards['hatch.' + id])) g('decor.platinum');
+    if (S.EGG_IDS.every((id) => slice.awards['rare.' + id])) g('wear.rainbow');
+    if (S.ACTIVITY_IDS.every((id) => slice.jobs[id] && slice.jobs[id].done)) g('wear.cap');
+    return got;
+  };
+
+  // Record a finished job: first finish keeps its timestamp, plays always count up,
+  // and one-time rewards only ever arrive once.
+  save.finishJob = (slice, id, data) => {
+    const now = Date.now();
+    const j = slice.jobs[id] || { done: 0, plays: 0, last: 0, data: {} };
+    const first = !j.done;
+    if (first) j.done = now;
+    j.plays += 1;
+    j.last = now;
+    if (data) j.data = Object.assign({}, j.data, data);
+    slice.jobs[id] = j;
+    const got = [];
+    (S.JOB_REWARDS[id] || []).forEach((rid) => { if (save.grant(slice, rid)) got.push(rid); });
+    got.push(...save.settle(slice));
+    slice.updatedAt = now;
+    return { first, got };
+  };
+
+  save.summary = (slice) => ({
+    jobsDone: S.JOB_IDS.filter((id) => slice.jobs[id] && slice.jobs[id].done).length,
+    activitiesDone: S.ACTIVITY_IDS.filter((id) => slice.jobs[id] && slice.jobs[id].done).length,
+    wearables: save.owned(slice, 'wearable').length,
+    decor: save.owned(slice, 'decor').length,
+    hatched: S.EGG_IDS.filter((id) => slice.awards['hatch.' + id]).length,
+    rare: S.EGG_IDS.filter((id) => slice.awards['rare.' + id]).length,
+    sessions: slice.sessions.length,
+  });
+
+  // Engineer ranks, earned from finished activities (and, for Producer, creatures and Golden Ears).
+  // Worked out from the save each time; nothing extra is stored.
+  S.RANKS = [
+    { title: 'Trainee', need: 'Finish your first job' },
+    { title: 'Junior engineer', need: 'Finish 4 of the 12 activities' },
+    { title: 'Assistant engineer', need: 'Finish 8 of the 12 activities' },
+    { title: 'Recording engineer', need: 'Finish all 12 activities' },
+    { title: 'Senior engineer', need: 'Hatch all five Sound Eggs and earn the Golden Ears pin' },
+    { title: 'Producer', need: '' },
+  ];
+  save.rank = (slice) => {
+    const sm = save.summary(slice);
+    const firstDone = Boolean(slice.jobs.first && slice.jobs.first.done);
+    let i = 0;
+    if (firstDone) i = 1;
+    if (sm.activitiesDone >= 4) i = 2;
+    if (sm.activitiesDone >= 8) i = 3;
+    if (sm.activitiesDone >= 12) i = 4;
+    if (i === 4 && sm.hatched === 5 && slice.awards['wear.goldpin']) i = 5;
+    return { index: i, title: S.RANKS[i].title, next: S.RANKS[i + 1] ? S.RANKS[i + 1].title : null, need: S.RANKS[i].need, showcase: sm.activitiesDone >= 12 };
+  };
+
+  S.save = save;
+})(globalThis.RC || (globalThis.RC = {}));

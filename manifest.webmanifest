@@ -1,0 +1,15 @@
+{
+  "name": "In the Studio",
+  "short_name": "In the Studio",
+  "description": "Become a recording engineer: patch cables, place mics, shape sound and make the record.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ECEFF7",
+  "theme_color": "#1B1838",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

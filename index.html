@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>In the Studio</title>
+<meta name="description" content="In the Studio: a recording-engineer game. Patch cables, place mics, shape sound and make the record.">
+<meta name="theme-color" content="#1B1838">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="studio/studio.css">
+<style>
+  /* Harness-only styles (the stand-in city map, profile tools and restore dialogs). */
+  :root { --paper: #ECEFF7; --card: #FFFFFF; --ink: #1B1838; --ink-2: #4F4C72; --line: #C3C8DE; --blue: #2A4FD6; --pink: #D42A7C; --sun: #F2A20C; --mint: #0C8F71; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --paper: #121129; --card: #1C1A3B; --ink: #F0EEFF; --ink-2: #B4B0DA; --line: #3A3764; --blue: #8099FF; --pink: #FF5FAB; --sun: #FFC444; --mint: #3AD4A9; } }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--paper); color: var(--ink); font-family: 'Atkinson Hyperlegible', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 17px; line-height: 1.5; }
+  .h-banner { background: #1B1838; color: #FFD166; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.78rem; padding: 6px 16px; display: flex; gap: 12px; flex-wrap: wrap; justify-content: space-between; }
+  .h-stale { background: #D42A7C; color: #fff; padding: 10px 16px; font-weight: 700; }
+  .h-stale button { margin-left: 8px; }
+  #h-app > section { max-width: 1000px; margin: 0 auto; padding: 16px; }
+  .h-card { background: var(--card); border: 2px solid var(--ink); border-radius: 8px; padding: 14px; box-shadow: 4px 4px 0 var(--ink); margin: 14px 0; }
+  .h-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
+  .h-row label { display: block; margin: 4px 0; }
+  .h-who { gap: 16px; }
+  .h-eyebrow { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--ink-2); margin: 0; }
+  .h-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 16px 0; }
+  .h-place { display: flex; flex-direction: column; gap: 4px; text-align: left; border: 2px solid var(--ink); border-radius: 8px; background: var(--card); color: var(--ink); padding: 14px; min-height: 90px; box-shadow: 3px 3px 0 var(--ink); font: inherit; cursor: pointer; }
+  .h-place:disabled { opacity: 0.55; cursor: default; box-shadow: none; }
+  .h-place.studio { background: #2A4FD6; color: #fff; border-width: 3px; }
+  .h-place.studio b { font-size: 1.3rem; }
+  .h-place small { font-size: 0.85rem; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 8px 14px; border: 2px solid var(--ink); border-radius: 6px; background: var(--card); color: var(--ink); font: inherit; font-weight: 700; font-size: 0.96rem; cursor: pointer; box-shadow: 3px 3px 0 var(--ink); text-decoration: none; }
+  .btn.primary { background: var(--blue); color: #fff; }
+  .btn.small { min-height: 38px; padding: 4px 10px; font-size: 0.86rem; }
+  select, input[type="text"] { font: inherit; border: 2px solid var(--ink); border-radius: 6px; min-height: 40px; padding: 4px 8px; background: var(--card); color: var(--ink); }
+  .h-tools { margin-top: 10px; }
+  .h-shade { position: fixed; inset: 0; z-index: 90; background: rgba(18, 17, 41, 0.6); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .h-dialog { background: var(--card); border: 2px solid var(--ink); border-radius: 10px; padding: 16px; width: 100%; max-width: 560px; max-height: calc(100% - 16px); overflow: auto; box-shadow: 6px 6px 0 var(--ink); }
+  .h-dialog h2 { margin-top: 0; }
+  .h-actions { justify-content: flex-end; }
+  #h-toasts { position: fixed; left: 50%; transform: translateX(-50%); bottom: 16px; z-index: 95; display: flex; flex-direction: column; gap: 8px; width: min(92vw, 520px); pointer-events: none; }
+  .h-toast { background: var(--ink); color: var(--card); border-radius: 8px; padding: 10px 14px; font-weight: 700; text-align: center; }
+  .h-toast.warn { background: var(--pink); color: #fff; }
+  .h-prev { background: #D3DCFA; border: 2px solid var(--ink); border-radius: 8px; padding: 6px; }
+  .small { font-size: 0.88rem; }
+  .h-profile:empty { display: none; }
+  .h-profile { position: fixed; left: 10px; bottom: 8px; z-index: 40; font: 700 0.75rem ui-monospace, Menlo, Consolas, monospace; background: #1B1838; color: #FFD166; padding: 2px 8px; border-radius: 4px; }
+  .h-home { max-width: 960px; margin: 0 auto; padding: 16px; }
+  .h-hero { text-align: center; padding: 18px 0 6px; }
+  .h-logo { font-family: 'Arial Black', Impact, system-ui, sans-serif; font-size: clamp(2.2rem, 9vw, 3.8rem); line-height: 1; margin: 0; display: flex; gap: 0.2em; justify-content: center; flex-wrap: wrap; }
+  .h-logo span:first-child { color: var(--pink); text-shadow: 3px 3px 0 var(--sun); }
+  .h-logo span:last-child { color: var(--blue); text-shadow: 3px 3px 0 var(--sun); }
+  .h-tag { font-weight: 700; margin: 10px auto 0; max-width: 560px; }
+  .h-who { background: var(--card); border: 2px solid var(--ink); border-radius: 10px; padding: 12px; box-shadow: 4px 4px 0 var(--ink); margin: 16px 0; align-items: flex-start; }
+  .h-who svg { background: #D3DCFA; border: 2px solid var(--ink); border-radius: 8px; flex: none; }
+  .h-whotext { flex: 1; min-width: 200px; }
+  .h-whotext h1 { margin: 0 0 4px; }
+  .h-stats { list-style: none; padding: 0; margin: 6px 0 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .h-stats li { border: 2px solid var(--ink); border-radius: 6px; padding: 2px 8px; font-size: 0.85rem; background: var(--paper); }
+  #h-go-studio { width: 100%; min-height: 96px; }
+  .h-songs { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+  .h-song { display: flex; justify-content: space-between; align-items: center; gap: 8px; border: 2px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+  .h-check { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+  .h-check input { width: 22px; height: 22px; accent-color: var(--blue); flex: none; }
+  .h-charform { align-items: flex-start; }
+  .h-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; flex: 1; min-width: 220px; }
+  .h-fields .h-row { grid-column: 1 / -1; }
+  .h-field { display: flex; flex-direction: column; gap: 2px; font-weight: 700; font-size: 0.9rem; }
+  .h-field input, .h-field select { width: 100%; }
+  .h-foot { text-align: center; font-size: 0.8rem; color: var(--ink-2); margin: 20px 0 8px; }
+  .h-tools { background: var(--card); border: 2px dashed var(--line); border-radius: 8px; padding: 8px 12px; margin: 14px 0; }
+  .h-tools summary { cursor: pointer; font-weight: 700; }
+  .reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { animation: none !important; transition: none !important; }
+</style>
+</head>
+<body>
+<span id="h-profile" class="h-profile"></span>
+<div class="h-stale" id="h-stale" hidden role="alert">This tab is out of date: newer progress was saved in another tab. Nothing from this tab will overwrite it. <button class="btn small" onclick="location.reload()">Reload this tab</button></div>
+<div id="h-app"></div>
+<div id="h-toasts" aria-live="polite"></div>
+<noscript><p style="padding:16px">In the Studio needs JavaScript.</p></noscript>
+<script src="studio/00-studio-core.js"></script>
+<script src="studio/01-studio-audio.js"></script>
+<script src="studio/02-studio-save.js"></script>
+<script src="studio/03-studio-ui.js"></script>
+<script src="studio/04-studio-kit.js"></script>
+<script src="studio/05-studio-mixer.js"></script>
+<script src="studio/06-studio-scene.js"></script>
+<script src="studio/10-jobs-patch.js"></script>
+<script src="studio/11-jobs-live.js"></script>
+<script src="studio/12-jobs-control.js"></script>
+<script src="studio/13-jobs-lab.js"></script>
+<script src="studio/14-job-finale.js"></script>
+<script src="studio/20-studio-extras.js"></script>
+<script src="harness/harness.js"></script>
+<script>
+  // Offline support when served over http(s); opening index.html directly works without it.
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
