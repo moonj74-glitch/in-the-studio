@@ -1,4 +1,4 @@
-# In the Studio 0.9.0
+# In the Studio 0.10.0
 
 **In the Studio** is a recording-engineer game. It is a complete standalone app with no Riff City dependency. You make an engineer, then work through thirteen studio jobs across five rooms, collect gear and Sound Eggs, and save your own mixes. It runs entirely in the browser, works offline once opened from a local address, and can be installed as an app.
 
@@ -32,6 +32,22 @@ Use headphones or decent speakers. Every sound is synthesized locally. Nothing u
 4. Press **▶ Roll the take**, then walk to the recorder, the booth and the patch wall.
 
 Benny's hint button is on the right. All other jobs unlock once you finish the first one, and the lobby's **Up next** card suggests a good order.
+
+## New in 0.10.0: Where's the Sound? is playable
+
+The whole Patch Wall room is now played in scenes. In **Where's the Sound?** you see one channel's
+whole journey: the instrument in the live room, the input wall box, the channel strip on the desk,
+the output switch and the recorder.
+
+- **Watch the lights.** A light over each stage (Source → Input → Channel → Output) and the wires
+  between them follow the real simulated sound. The first dark light is where it stops.
+- **Walk and listen.** Tap a stage (or use the stage buttons, or left/right arrows and Enter on the
+  picture) and **Listen here** with your test headphones. The label says whether you hear sound or silence.
+- **Fix it on the equipment.** Tap the plug hanging out of the wall box, the red MUTE button, or the
+  output switch pointing at Bus 3. You can break things on purpose too, and the game explains what you did.
+- **Tag it** (⚑) where the sound stopped, so the session notes are right. Kit reacts when each channel
+  reaches the recorder; Benny points at the next thing to check if you ask.
+- All three fault orders (the replay versions) are kept, and so are the job's goals and rewards.
 
 ## New in 0.9.0: a playable Patch Wall
 
@@ -119,9 +135,10 @@ node tests/safety.js
 node tests/app.js OUTPUT_FOLDER
 node tests/replays.js
 node tests/scene.js OUTPUT_FOLDER
+node tests/trace.js OUTPUT_FOLDER
 ```
 
-These need Node and Playwright. `playthrough.js` plays every job through the interface with a fresh synthetic player. It also covers close and reopen, backup, restore into a second empty profile, and cancelled, damaged, edited, newer-version, full-storage, failed-write and stale-tab restores. `scene.js` plays the playable Patch Wall (the first session and both versions of Cable Crew) with the mouse including cable drags, the keyboard only, and touch on an emulated phone. `replays.js` plays the second version of every job that changes on replay. `app.js` checks the home screen, ranks, promotions, the Studio Showcase, character editing, song preview, reduce motion, Up next, offline start and phone layout. `safety.js` seeds Riff City and Drop the Beat style saves, plays, backs up, restores and recovers, then checks those saves are unchanged; it also checks that refresh and browser restart return to the right place.
+These need Node and Playwright. `playthrough.js` plays every job through the interface with a fresh synthetic player. It also covers close and reopen, backup, restore into a second empty profile, and cancelled, damaged, edited, newer-version, full-storage, failed-write and stale-tab restores. `scene.js` plays the playable Patch Wall (the first session and both versions of Cable Crew) with the mouse including cable drags, the keyboard only, and touch on an emulated phone. `trace.js` plays Where's the Sound? in its signal-path scene with the mouse (fixing on the equipment in the picture), the keyboard only, and touch on an emulated phone. `replays.js` plays the second version of every job that changes on replay. `app.js` checks the home screen, ranks, promotions, the Studio Showcase, character editing, song preview, reduce motion, Up next, offline start and phone layout. `safety.js` seeds Riff City and Drop the Beat style saves, plays, backs up, restores and recovers, then checks those saves are unchanged; it also checks that refresh and browser restart return to the right place.
 
 ## Optional: plugging it into Riff City later (not required, not done)
 

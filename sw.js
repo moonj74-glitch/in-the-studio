@@ -1,9 +1,9 @@
 /* In the Studio offline support. The app's files are kept together, one version at a time, so it
    opens with no connection. Saves are never stored here; they live in the browser's own storage. */
-const CACHE = 'in-the-studio-0.9.0';
+const CACHE = 'in-the-studio-0.10.0';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png',
   'studio/studio.css', 'studio/00-studio-core.js', 'studio/01-studio-audio.js', 'studio/02-studio-save.js', 'studio/03-studio-ui.js',
-  'studio/04-studio-kit.js', 'studio/05-studio-mixer.js', 'studio/06-studio-scene.js', 'studio/10-jobs-patch.js', 'studio/11-jobs-live.js', 'studio/12-jobs-control.js',
+  'studio/04-studio-kit.js', 'studio/05-studio-mixer.js', 'studio/06-studio-scene.js', 'studio/07-studio-trace.js', 'studio/10-jobs-patch.js', 'studio/11-jobs-live.js', 'studio/12-jobs-control.js',
   'studio/13-jobs-lab.js', 'studio/14-job-finale.js', 'studio/20-studio-extras.js', 'harness/harness.js'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));

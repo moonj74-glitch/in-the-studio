@@ -138,13 +138,13 @@
     { key: 'juniper', fn: (sr) => A.lib.juniper(sr), name: 'Vocal mic' },
   ];
   S.defineJob({
-    id: 'where', room: 'patch', artist: 'kit', title: 'Where\'s the Sound?', variants: 3,
+    id: 'where', room: 'patch', artist: 'kit', title: 'Where\'s the Sound?', variants: 3, scene: true,
     request: 'Three of our channels aren\'t making it to the recorder. Can you find where each one stops?',
     goals: [{ id: 'r1', text: 'Round 1: find and fix the broken stage' }, { id: 'r2', text: 'Round 2: find and fix the broken stage' }, { id: 'r3', text: 'Round 3: find and fix the broken stage' }],
     hints: [
-      'Play the round and watch the four lights: **Source → Input → Channel → Output**. The first dark light is right after the problem.',
-      'Use **Listen here** on each stage. If you hear it at one stage and not the next, the fault is in that next stage.',
-      'The fixes: an unplugged **input cable**, a **mute** button that\'s on, or an **output** routed to the wrong bus.',
+      'Play the channel and watch the four lights along the top: **Source → Input → Channel → Output**. The first dark light is where the sound stops.',
+      'Walk along the path and **Listen here** at each stage. If you hear it at one stage and not the next, the fault is in that next stage.',
+      'The fixes are on the equipment: a **plug** hanging out of the wall box, a red **MUTE** button, or an **output switch** pointing at Bus 3.',
     ],
     reed: [
       'Engineers call this **signal flow**. Sound always travels in one order, so you can split the problem in half: check the middle, then the half that\'s broken.',
@@ -155,15 +155,18 @@
     mount(api) {
       const order = FAULT_ORDERS[api.variant % 3];
       let round = 0;
-      const el = api.el;
-      const p = api.player('round');
-      const cur = { taps: null };
-      let st = null;
-      const box = h('div.its-panel');
-      el.appendChild(box);
+      const box = h('div.its-trace-round');
+      api.el.appendChild(box);
+      const LINES = [
+        'Drums first. The kit is banging away out there, but the recorder\'s getting nothing. Can you walk the path and find where it stops?',
+        'Now the bass. Same story: it\'s playing, but nothing reaches the recorder.',
+        'Last one: Juniper\'s vocal mic. She\'s singing, and still nothing on the recorder.',
+      ];
       function startRound() {
         const fault = order[round];
-        st = { cable: fault !== 'cable', mute: fault === 'mute', route: fault === 'route' ? 'bus3' : 'rec', listen: 'out', marked: null, fault };
+        const faultStage = { cable: 'in', mute: 'ch', route: 'out' }[fault];
+        const st = { cable: fault !== 'cable', mute: fault === 'mute', route: fault === 'route' ? 'bus3' : 'rec', listen: 'src', marked: null, fault };
+        let done = false;
         S.clear(box);
         const srcDef = ROUND_SRC[round];
         const build = (ctx, t0) => {
@@ -185,45 +188,58 @@
               Object.entries(sel).forEach(([k, gg]) => gg.gain.setTargetAtTime(st.listen === k ? 1 : 0, now, 0.01));
             },
           };
-          g.set(); cur.taps = g.taps;
+          g.set();
           return g;
         };
-        const read = (k) => () => (p.playing && cur.taps ? cur.taps[k]() : -90);
-        const sync = () => { if (p.graph) p.graph.set(); check(); };
-        const listenBtn = (k) => h('button.btn.small', { type: 'button', dataset: { listen: k }, onclick: () => { st.listen = k; if (!p.playing) p.play(build); sync(); fb.textContent = 'Listening at ' + names[k] + '.'; } }, '🎧 Listen here');
-        const markBtn = (k) => h('button.btn.small.ghost', { type: 'button', dataset: { mark: k }, onclick: () => mark(k) }, '⚑ It stops here');
         const names = { src: 'the source', in: 'the input', ch: 'the channel', out: 'the output' };
-        const cableBtn = h('button.btn.small', { type: 'button', dataset: { fix: 'cable' }, onclick: () => { st.cable = !st.cable; cableBtn.textContent = st.cable ? 'Cable: plugged in' : 'Cable: unplugged'; sync(); } }, st.cable ? 'Cable: plugged in' : 'Cable: unplugged');
-        const muteBtn = h('button.btn.small', { type: 'button', dataset: { fix: 'mute' }, 'aria-pressed': String(st.mute), onclick: () => { st.mute = !st.mute; muteBtn.setAttribute('aria-pressed', String(st.mute)); muteBtn.textContent = st.mute ? 'MUTE is on' : 'Mute off'; sync(); } }, st.mute ? 'MUTE is on' : 'Mute off');
-        const routeSel = h('select', { 'aria-label': 'Output routing', dataset: { fix: 'route' } }, h('option', { value: 'rec' }, 'Recorder'), h('option', { value: 'bus3' }, 'Bus 3 (spare)'));
-        routeSel.value = st.route;
-        routeSel.addEventListener('change', () => { st.route = routeSel.value; sync(); });
-        const fb = h('p.its-feedback', { 'aria-live': 'polite' });
-        function mark(k) {
-          const faultStage = { cable: 'in', mute: 'ch', route: 'out' }[st.fault];
-          if (k === faultStage) { st.marked = k; fb.textContent = '✓ Yes — the signal stops at ' + names[k] + '. Now fix it with that stage\'s control.'; }
-          else fb.textContent = k === 'src' ? 'The source has signal (its light comes on). Look further along.' : 'Listen there: if you can hear it at ' + names[k] + ', the problem is later in the chain. If you can\'t, check the stage before.';
-          check();
-        }
+        const flowing = () => st.cable && !st.mute && st.route === 'rec';
+        let w = null;
+        const sync = () => { if (w.player.graph) w.player.graph.set(); check(); };
         function check() {
-          const fixed = st.cable && !st.mute && st.route === 'rec';
-          if (fixed && st.marked) {
+          if (done) return;
+          if (flowing() && st.marked) {
+            done = true;
             api.goal('r' + (round + 1));
-            fb.textContent = '✓ Fixed. The output light is on and ' + srcDef.name.toLowerCase() + ' reaches the recorder.';
+            w.feedback('✓ Fixed. The OUTPUT light is on and ' + srcDef.name.toLowerCase() + ' reaches the recorder.');
+            w.say(['There it is on the recorder! Nice tracking.', 'Bass is on the recorder. You\'re quick at this.', 'All three channels on the recorder. That\'s detective work!'][round]);
             next.hidden = round >= 2;
-          } else if (fixed && !st.marked) fb.textContent = 'It\'s flowing again! Now mark which stage was broken (⚑) so the session notes are right.';
+          } else if (flowing() && !st.marked) w.feedback('It\'s flowing again! Now tag the stage that was broken (⚑) so the session notes are right.');
         }
-        const next = h('button.btn.primary', { type: 'button', hidden: true, onclick: () => { round++; p.stop(); startRound(); } }, 'Next channel →');
-        box.appendChild(h('div',
-          h('h2', 'Round ' + (round + 1) + ' of 3 · ' + srcDef.name),
-          h('div.row', ui.playBtn('Play this channel (loops)', p, build), h('span.small.its-muted', 'Keep it playing while you check each stage.')),
-          kit.chain([
-            { id: 'src', label: 'Source', sub: srcDef.name, read: read('src'), actions: [listenBtn('src'), markBtn('src')] },
-            { id: 'in', label: 'Input', sub: 'cable + preamp', read: read('in'), actions: [listenBtn('in'), markBtn('in'), cableBtn] },
-            { id: 'ch', label: 'Channel', sub: 'mute + fader', read: read('ch'), actions: [listenBtn('ch'), markBtn('ch'), muteBtn] },
-            { id: 'out', label: 'Output', sub: 'routing', read: read('out'), actions: [listenBtn('out'), markBtn('out'), h('label.small', 'Route to ', routeSel)] },
-          ]),
-          fb, next));
+        w = S.traceWorld(api, {
+          source: { key: srcDef.key, name: srcDef.name },
+          line: LINES[round],
+          build, state: st,
+          onListen(k) {
+            if (w) w.feedback('Listening at ' + names[k] + '. Is the sound there? Watch the light above it too.');
+          },
+          fix(kind) {
+            if (kind === 'cable') st.cable = !st.cable;
+            else if (kind === 'mute') st.mute = !st.mute;
+            else st.route = st.route === 'rec' ? 'bus3' : 'rec';
+            const broke = (kind === 'cable' && !st.cable) || (kind === 'mute' && st.mute) || (kind === 'route' && st.route !== 'rec');
+            if (broke) w.feedback({ cable: 'You pulled the input cable out. Everything after the wall box goes quiet.', mute: 'You muted the channel. Its input still gets sound, but nothing leaves the strip.', route: 'You sent the channel to Bus 3. It flows, but nobody is recording Bus 3.' }[kind]);
+            sync();
+          },
+          tag(k) {
+            if (k === faultStage) { st.marked = k; w.feedback('✓ Yes: the sound stops at ' + names[k] + '. ' + (flowing() ? '' : 'Now fix it right there on the equipment.')); }
+            else if (k === 'src') w.feedback('The source has sound (its light comes on). Look further along the path.');
+            else w.feedback('Listen at ' + names[k] + ' first. If you can hear it there, the problem is later in the path. If you can\'t, check the stage before.');
+            check();
+          },
+          tip(playing) {
+            if (done) return { text: round < 2 ? 'Fixed and tagged. On to the **next channel**.' : 'All three channels fixed. Wrap the session when you\'re ready.', station: null };
+            if (!playing) return { text: 'Press **Play this channel** and watch the four lights along the top: **Source → Input → Channel → Output**.', station: 'src' };
+            if (!st.marked) {
+              const firstDark = ['in', 'ch', 'out'].find((k) => !w.lit(k));
+              if (!firstDark) return { text: 'All four lights are on. The sound is flowing; tag the stage that was broken.', station: faultStage };
+              const prev = { in: 'Source', ch: 'Input', out: 'Channel' }[firstDark];
+              return { text: 'The **' + prev + '** light is on, but **' + names[firstDark].replace('the ', '') + '** is dark. Walk there, listen, and tag it.', station: firstDark };
+            }
+            return { text: { cable: 'The plug is hanging out of the **wall box**. Tap it to plug it back in.', mute: 'The red **MUTE** button on the channel strip is on. Tap it to unmute.', route: 'The **output switch** points at Bus 3. Flip it to REC.' }[fault], station: faultStage };
+          },
+        });
+        const next = h('button.btn.primary', { type: 'button', hidden: true, id: 'its-next-round', onclick: () => { round++; w.player.stop(); startRound(); } }, 'Next channel →');
+        box.append(h('h2', 'Round ' + (round + 1) + ' of 3 · ' + srcDef.name), w.el, next);
       }
       startRound();
     },

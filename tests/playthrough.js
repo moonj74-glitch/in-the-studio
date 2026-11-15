@@ -20,7 +20,7 @@ const met = (page, id, t) => page.waitForSelector(`.its-goals li[data-goal="${id
 const setRange = (page, key, v) => page.$eval(`.its-slider[data-key="${key}"] input[type=range]`, (el, val) => { el.value = val; el.dispatchEvent(new Event('input', { bubbles: true })); }, v);
 const seg = (page, label, value) => page.click(`[role=radiogroup][aria-label="${label}"] [data-value="${value}"]`);
 const clickText = (page, text, sel) => page.locator(sel || 'button', { hasText: text }).first().click();
-const lightOn = (page, stage) => page.$(`.its-stage-node[data-stage="${stage}"] .its-light.on`).then((x) => Boolean(x));
+const lightOn = (page, stage) => page.$(`[data-stage="${stage}"] .its-t-led.on`).then((x) => Boolean(x));
 const stageHas = (page, cls) => page.$eval('.its-w-stage', (s, c) => s.classList.contains(c), cls);
 const readSave = (page, prof) => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), 'itsh:' + prof + ':save');
 async function wrap(page, job) {
@@ -97,10 +97,10 @@ async function newCtx(prof) {
     const lit = {};
     for (const st of ['src', 'in', 'ch', 'out']) lit[st] = await lightOn(page, st);
     const broken = ['in', 'ch', 'out'].find((st) => !lit[st]);
+    await page.click(`#its-st-${broken}`);
+    await page.click(`[data-listen="${broken}"]`);
     await page.click(`[data-mark="${broken}"]`);
-    if (broken === 'in') await page.click('[data-fix="cable"]');
-    if (broken === 'ch') await page.click('[data-fix="mute"]');
-    if (broken === 'out') await page.selectOption('[data-fix="route"]', 'rec');
+    await page.click(`[data-fix="${{ in: 'cable', ch: 'mute', out: 'route' }[broken]}"]`);
     await sleep(900);
     const flowing = await lightOn(page, 'out');
     log(await met(page, 'r' + r) && flowing, `Where's the Sound? round ${r}: meters located the ${broken === 'in' ? 'disconnected input' : broken === 'ch' ? 'muted channel' : 'misrouted output'} and it was fixed`, JSON.stringify(lit));

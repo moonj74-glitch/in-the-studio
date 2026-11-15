@@ -482,3 +482,23 @@ svg .fig-eyes { transform-box: fill-box; transform-origin: center; animation: it
 .its-cable-live.dragging { stroke-dasharray: 6 5; }
 .reduce-motion .its-w-wire, .reduce-motion .its-w-eng, .reduce-motion .its-w-eng > g, .reduce-motion .its-w-reel, .reduce-motion .its-w-performer > g { animation: none !important; transition: none !important; }
 @media (max-width: 640px) { .its-w-stations .btn { font-size: 0.85rem; padding: 6px; } }
+
+/* ---------- 1.0: the signal-path scene (Where's the Sound?) ---------- */
+.its-w-stations.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.its-t-led { fill: #3A2F55; stroke: #8E8BC4; stroke-width: 2; }
+.its-t-led.on { fill: #3AD4A9; stroke: #fff; filter: drop-shadow(0 0 6px #3AD4A9); }
+.its-t-stage.sig-src .its-t-w.src, .its-t-stage.sig-in .its-t-w.in, .its-t-stage.sig-ch .its-t-w.ch,
+.its-t-stage.sig-out .its-t-w.out, .its-t-stage.sig-bus .its-t-w.bus { stroke: #3AD4A9; stroke-dasharray: 10 8; animation: its-flow 0.6s linear infinite; }
+.its-t-stage.sig-out .its-w-led.rec { fill: #E5383B; }
+.its-t-stage .its-t-w.in.loose { display: none; }
+.its-t-stage.unplugged .its-t-w.in.loose { display: inline; }
+.its-t-stage.unplugged .its-t-w.in.plugged { display: none; }
+.its-t-fix { cursor: pointer; }
+.its-t-fix:hover rect:first-child, .its-t-fix:hover .its-t-plug rect { stroke: #FFD166; }
+.its-t-mute { fill: #4F4C72; }
+.its-t-mute-t { fill: #F0EEFF; }
+.its-t-stage.muted .its-t-mute { fill: #E5383B; filter: drop-shadow(0 0 6px #E5383B); }
+.its-t-lever { transition: transform 0.25s; }
+.its-t-tag { transition: opacity 0.3s; pointer-events: none; }
+.reduce-motion .its-t-w, .reduce-motion .its-t-lever { animation: none !important; transition: none !important; }
+@media (max-width: 640px) { .its-w-stations.four .btn { font-size: 0.8rem; padding: 6px 4px; } }
