@@ -40,7 +40,7 @@
       { id: 'brief', text: 'Send a placement that matches the brief' },
     ],
     hints: [
-      'Press **Play** and leave it looping. Then move the mic with the buttons, the arrow keys, or by tapping a dot.',
+      'Press **Play** and leave it looping. Then drag the mic stand around the room, tap a dot, or use the buttons or arrow keys.',
       '**Closer** = more of the source and less room. Very close also adds bass. **Farther** = more room sound.',
       'Pointing at the **front** keeps the sound bright. Going round the side or back makes it duller.',
     ],
@@ -71,31 +71,78 @@
       const W = 300;
       const field = svg(`<svg class="its-micfield" viewBox="0 0 ${W} ${W}" tabindex="0" role="application" aria-label="Mic position. Up and down arrows move closer or farther, left and right rotate around the source."></svg>`);
       const readout = h('div.its-mic-read', { 'aria-live': 'polite' });
-      function draw() {
+      const who = S.PEOPLE[brief.who];
+      const whoFirst = who.name.split(' ')[0];
+      // The artist, seen from above, facing the top of the room.
+      const performerTop = (c) => {
+        const look = who.look;
+        const hair = ['#1F1A24', '#5B3A21', '#B5651D', '#E3B44A', '#E8338A'][(look.hairColor || 0) % 5]; // same palette as the figures
+        const skin = ['#F6D3B3', '#E8B48A', '#C98B5E', '#9A6440', '#6B4329'][(look.skin || 0) % 5];
+        const body = `<ellipse cx="${c}" cy="${c + 4}" rx="22" ry="13" fill="${look.topColor}" stroke="#1B1838" stroke-width="2"/>`;
+        const head = `<circle cx="${c}" cy="${c}" r="11" fill="${hair}" stroke="#1B1838" stroke-width="2"/><ellipse cx="${c}" cy="${c - 8}" rx="6" ry="4" fill="${skin}" stroke="#1B1838" stroke-width="1.5"/>`;
+        const extra = brief.key === 'guitar'
+          ? `<g transform="translate(${c} ${c - 14})"><ellipse cx="-4" cy="0" rx="12" ry="8" fill="#C97A2E" stroke="#1B1838" stroke-width="2"/><circle cx="-4" cy="0" r="3" fill="#1B1838"/><rect x="6" y="-2" width="26" height="4" rx="1.5" fill="#5E3B28"/></g>`
+          : `<rect x="${c - 15}" y="${c - 5}" width="5" height="10" rx="2" fill="#D42A7C" stroke="#1B1838" stroke-width="1.5"/><rect x="${c + 10}" y="${c - 5}" width="5" height="10" rx="2" fill="#D42A7C" stroke="#1B1838" stroke-width="1.5"/>`;
+        return `<g class="src">${body}${head}${extra}</g>`;
+      };
+      // The room is drawn once; the mic stand stays the same element (so a finger dragging it keeps
+      // hold of it) and only the sound paths, its position and the A/B labels are redrawn.
+      (() => {
         const c = W / 2;
-        let g = '';
+        let g = `<rect x="3" y="3" width="${W - 6}" height="${W - 6}" rx="6" class="floor"/><circle cx="${c}" cy="${c}" r="56" class="rug"/>`;
         const lr = (-22.5 - 90) * Math.PI / 180;
         DISTS.forEach((dist) => { g += `<circle cx="${c}" cy="${c}" r="${R(dist)}" class="ring"/><text x="${(c + Math.cos(lr) * R(dist)).toFixed(1)}" y="${(c + Math.sin(lr) * R(dist) + 3).toFixed(1)}" text-anchor="middle" class="ringlbl">${dist}</text>`; });
-        ANGLES.forEach((a) => { const rad = (a - 90) * Math.PI / 180; g += `<line x1="${c}" y1="${c}" x2="${c + Math.cos(rad) * R(3)}" y2="${c + Math.sin(rad) * R(3)}" class="spoke"/>`; });
+        g += '<g class="paths"></g>';
         DISTS.forEach((dist, di) => ANGLES.forEach((a, ai) => {
-          const rad = (a - 90) * Math.PI / 180;
-          const x = c + Math.cos(rad) * R(dist); const y = c + Math.sin(rad) * R(dist);
+          const r2 = (a - 90) * Math.PI / 180;
+          const x = c + Math.cos(r2) * R(dist); const y = c + Math.sin(r2) * R(dist);
           const z = brief.zone(dist, Math.abs(a));
           g += `<circle cx="${x}" cy="${y}" r="7" class="spot${z ? ' zone' : ''}" data-di="${di}" data-ai="${ai}"/>`;
         }));
-        g += `<g class="src"><circle cx="${c}" cy="${c}" r="10"/><path d="M${c - 6} ${c - 9} L${c} ${c - 19} L${c + 6} ${c - 9}Z"/><text x="8" y="16">▲ ${brief.who === 'marcos' ? 'guitar' : 'singer'} faces the top · rings in metres</text></g>`;
+        g += performerTop(c) + `<text x="10" y="18" class="lbl">▲ ${brief.who === 'marcos' ? 'Marcos plays' : whoFirst + ' sings'} toward the top · rings in metres</text>`;
+        g += '<g class="mic"><circle cx="0" cy="-4" r="9" class="stand"/><rect x="-5" y="-6" width="10" height="16" rx="5"/><circle cx="0" cy="10" r="6"/><circle cx="0" cy="2" r="14" class="grab"/></g><g class="slots"></g>';
+        field.innerHTML = g;
+      })();
+      const pathsG = field.querySelector('.paths');
+      const micG = field.querySelector('.mic');
+      const slotsG = field.querySelector('.slots');
+      function draw() {
+        const c = W / 2;
         const rad = (ang() - 90) * Math.PI / 180;
         const mx = c + Math.cos(rad) * R(d()); const my = c + Math.sin(rad) * R(d());
-        g += `<g class="mic" transform="translate(${mx} ${my}) rotate(${ang()})"><rect x="-6" y="-2" width="12" height="20" rx="6"/><circle cx="0" cy="-2" r="7"/></g>`;
-        if (slots.A) g += markSlot('A', slots.A); if (slots.B) g += markSlot('B', slots.B);
-        field.innerHTML = g;
+        // What reaches the mic: a direct line from the source, and reflections off the two nearest walls.
         const m = A.micModel(d(), ang());
+        const roomShare = clamp(m.room / (m.direct + m.room), 0, 1);
+        const live = p.playing ? ' live' : '';
+        const wx = mx < c ? 3 : W - 3; const wy = my < c ? 3 : W - 3;
+        pathsG.innerHTML = `<path class="refl${live}" style="opacity:${(0.15 + 0.85 * roomShare).toFixed(2)}" d="M${c} ${c} L${wx} ${(c + my) / 2} L${mx} ${my} M${c} ${c} L${(c + mx) / 2} ${wy} L${mx} ${my}"/>`
+          + `<line class="direct${live}" x1="${c}" y1="${c}" x2="${mx}" y2="${my}" style="stroke-width:${(1.5 + 7 * clamp(m.direct / 1.2, 0, 1)).toFixed(1)}"/>`;
+        micG.setAttribute('transform', `translate(${mx} ${my}) rotate(${ang()})`);
+        slotsG.innerHTML = (slots.A ? markSlot('A', slots.A) : '') + (slots.B ? markSlot('B', slots.B) : '');
         S.clear(readout).append(
           h('span', h('b', 'Distance '), d() + ' m'), h('span', h('b', 'Angle '), Math.abs(ang()) + '° ' + (ang() === 0 ? '(front)' : ang() === 180 ? '(behind)' : ang() > 0 ? '(right side)' : '(left side)')),
           h('span', h('b', 'Direct vs room '), (m.directToRoomDb >= 0 ? '+' : '') + m.directToRoomDb.toFixed(1) + ' dB'),
           h('span', h('b', 'Bass boost '), '+' + m.proximityDb.toFixed(1) + ' dB'),
           h('span', h('b', 'Brightness '), m.cutoff >= 14000 ? 'full' : m.cutoff >= 7000 ? 'slightly soft' : m.cutoff >= 3800 ? 'dull' : 'muffled'));
       }
+      // The artist says, in plain words, what this placement sounds like.
+      const reaction = () => {
+        const m = A.micModel(d(), ang());
+        const parts = [];
+        if (m.proximityDb > 8) parts.push('whoa, lots of bass, really up close');
+        else if (m.proximityDb > 3) parts.push('close and warm, with a little extra bass');
+        else if (m.directToRoomDb < 0) parts.push(brief.key === 'guitar' ? 'I can hear the whole room around the guitar' : 'I sound far away, like I\'m down a hallway');
+        else if (m.directToRoomDb < 6) parts.push('a nice bit of room around ' + (brief.key === 'guitar' ? 'the guitar' : 'me'));
+        else parts.push('close and present');
+        if (m.off >= 135) parts.push('but it\'s muffled. Are you behind me?');
+        else if (m.off > 60) parts.push('and the top end has gone soft');
+        else if (m.off > 30) parts.push('and a touch less bright');
+        else parts.push('and nice and bright');
+        const t = parts.join(', ');
+        return t.charAt(0).toUpperCase() + t.slice(1) + (/[?]$/.test(t) ? '' : '.');
+      };
+      const bubble = h('p.its-w-bubble.its-mic-bubble', { 'aria-live': 'polite' }, h('b', whoFirst + ': '), h('span', '“Put on your headphones and press Play. Then move the mic around me.”'));
+      const react = () => { if (!p.playing) return; bubble.lastChild.textContent = '“' + reaction() + '”'; bubble.classList.remove('pop'); void bubble.offsetWidth; bubble.classList.add('pop'); };
       function markSlot(k, s) {
         const c = W / 2; const rad = (ANGLES[s.ai] - 90) * Math.PI / 180;
         return `<text x="${c + Math.cos(rad) * R(DISTS[s.di]) + 9}" y="${c + Math.sin(rad) * R(DISTS[s.di]) - 8}" class="slot">${k}</text>`;
@@ -105,13 +152,49 @@
         if (p.playing && p.graph && p.graph.set && !p.graph.ab) p.graph.set({ dist: d(), angle: ang() });
         if (p.playing) { seen.add(pos.di + ':' + pos.ai); if (seen.size >= 3) api.goal('move'); }
         draw();
+        react();
       }
+      // Drag the mic stand around the room; it settles on the nearest marked spot.
+      const nearest = (e) => {
+        const pt = field.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+        const q = pt.matrixTransform(field.getScreenCTM().inverse());
+        let best = null; let bd = Infinity;
+        DISTS.forEach((dist, di) => ANGLES.forEach((a, ai) => {
+          const r2 = (a - 90) * Math.PI / 180;
+          const dd = Math.hypot(W / 2 + Math.cos(r2) * R(dist) - q.x, W / 2 + Math.sin(r2) * R(dist) - q.y);
+          if (dd < bd) { bd = dd; best = [di, ai]; }
+        }));
+        return bd < 40 ? best : null;
+      };
+      let dragging = false;
+      // Phones: a touch that starts on the stand drags it instead of scrolling the page
+      // (touch-action is ignored on SVG shapes, so this is done here). Elsewhere the page still scrolls.
+      field.addEventListener('touchstart', (e) => { if (e.target.closest && e.target.closest('.mic')) e.preventDefault(); }, { passive: false });
+      field.addEventListener('pointerdown', (e) => {
+        if (!e.target.closest('.mic')) return;
+        dragging = true; field.classList.add('dragging');
+        try { field.setPointerCapture(e.pointerId); } catch (err) { /* capture is optional */ }
+        e.preventDefault();
+      });
+      let moved = false;
+      field.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        const n = nearest(e);
+        if (n && (n[0] !== pos.di || n[1] !== pos.ai)) { moved = true; move(n[0], n[1]); }
+      });
+      const endDrag = () => { dragging = false; moved = false; field.classList.remove('dragging'); };
+      field.addEventListener('pointerup', (e) => {
+        // A tap on the stand (no drag) picks the spot under the finger, so spots next to the stand stay reachable.
+        if (dragging && !moved) { const n = nearest(e); if (n && (n[0] !== pos.di || n[1] !== pos.ai)) move(n[0], n[1]); }
+        endDrag();
+      });
+      field.addEventListener('pointercancel', endDrag);
       field.addEventListener('click', (e) => { const t = e.target.closest('.spot'); if (t) move(Number(t.dataset.di), Number(t.dataset.ai)); });
       field.addEventListener('keydown', (e) => {
         const k = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
         if (!k) return; e.preventDefault(); move(pos.di + k[0], pos.ai + k[1]);
       });
-      const playBtn = ui.playBtn('Play through the mic (loops)', p, (ctx, t0) => build(d(), ang())(ctx, t0), { onPlay: () => { seen.add(pos.di + ':' + pos.ai); } });
+      const playBtn = ui.playBtn('Play through the mic (loops)', p, (ctx, t0) => build(d(), ang())(ctx, t0), { onPlay: () => { seen.add(pos.di + ':' + pos.ai); setTimeout(() => { draw(); react(); }, 0); } });
       const fb = h('p.its-feedback', { 'aria-live': 'polite' });
       const saveSlot = (k) => { slots[k] = { di: pos.di, ai: pos.ai }; draw(); abInfo.textContent = 'Saved ' + k + ': ' + DISTS[pos.di] + ' m at ' + Math.abs(ANGLES[pos.ai]) + '°.'; };
       const abInfo = h('p.small');
@@ -134,6 +217,7 @@
       draw();
       api.el.appendChild(h('div.its-panel',
         h('p', 'Source: ', h('b', brief.src), '. Brief: ', S.rich(brief.text)),
+        bubble,
         h('div.row', playBtn),
         h('div.its-mic-layout', field,
           h('div.its-mic-ctrls',

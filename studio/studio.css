@@ -502,3 +502,21 @@ svg .fig-eyes { transform-box: fill-box; transform-origin: center; animation: it
 .its-t-tag { transition: opacity 0.3s; pointer-events: none; }
 .reduce-motion .its-t-w, .reduce-motion .its-t-lever { animation: none !important; transition: none !important; }
 @media (max-width: 640px) { .its-w-stations.four .btn { font-size: 0.8rem; padding: 6px 4px; } }
+
+/* ---------- 0.10: Mic Detective as a top-down live room ---------- */
+.its-micfield .floor { fill: #6E4A36; stroke: #1B1838; stroke-width: 5; }
+.its-micfield .rug { fill: #7B3F6E; opacity: 0.55; }
+.its-micfield .ring { stroke: rgba(255, 244, 214, 0.28); }
+.its-micfield .ringlbl { fill: #FFF4D6; }
+.its-micfield .spot { fill: rgba(27, 24, 56, 0.55); stroke: rgba(255, 244, 214, 0.55); }
+.its-micfield .lbl { fill: #FFF4D6; font-size: 9px; font-family: var(--mono); }
+.its-micfield .direct { stroke: #FFD166; stroke-linecap: round; opacity: 0.9; pointer-events: none; }
+.its-micfield .refl { fill: none; stroke: #8ED8FF; stroke-width: 2; stroke-dasharray: 5 5; pointer-events: none; }
+.its-micfield .direct.live, .its-micfield .refl.live { stroke-dasharray: 8 6; animation: its-flow 0.6s linear infinite; }
+.its-micfield .mic { cursor: grab; }
+.its-micfield.dragging .mic { cursor: grabbing; }
+.its-micfield .mic .stand { fill: #2B2547; stroke: #FFD166; stroke-width: 2; }
+.its-micfield .mic .grab { fill: transparent; stroke: none; }
+.its-micfield.dragging { touch-action: none; }
+.its-mic-bubble { margin: 8px 0; }
+.reduce-motion .its-micfield .direct, .reduce-motion .its-micfield .refl { animation: none !important; }

@@ -49,6 +49,12 @@ the output switch and the recorder.
   reaches the recorder; Benny points at the next thing to check if you ask.
 - All three fault orders (the replay versions) are kept, and so are the job's goals and rewards.
 
+**Mic Detective is now a live room seen from above.** Drag the mic stand around the singer or
+guitarist (mouse or finger), or tap a spot, or use the buttons or arrow keys as before. A yellow line
+shows the direct sound and dashed blue lines show the room's reflections; they change as you move.
+While it plays, the artist tells you in plain words what they hear ("whoa, lots of bass", "I sound far
+away", "it's muffled, are you behind me?"). The readout, A/B compare and all three briefs are kept.
+
 ## New in 0.9.0: a playable Patch Wall
 
 The first session ("I can't hear myself") and Cable Crew are now played in a studio scene instead
@@ -136,9 +142,10 @@ node tests/app.js OUTPUT_FOLDER
 node tests/replays.js
 node tests/scene.js OUTPUT_FOLDER
 node tests/trace.js OUTPUT_FOLDER
+node tests/live.js OUTPUT_FOLDER
 ```
 
-These need Node and Playwright. `playthrough.js` plays every job through the interface with a fresh synthetic player. It also covers close and reopen, backup, restore into a second empty profile, and cancelled, damaged, edited, newer-version, full-storage, failed-write and stale-tab restores. `scene.js` plays the playable Patch Wall (the first session and both versions of Cable Crew) with the mouse including cable drags, the keyboard only, and touch on an emulated phone. `trace.js` plays Where's the Sound? in its signal-path scene with the mouse (fixing on the equipment in the picture), the keyboard only, and touch on an emulated phone. `replays.js` plays the second version of every job that changes on replay. `app.js` checks the home screen, ranks, promotions, the Studio Showcase, character editing, song preview, reduce motion, Up next, offline start and phone layout. `safety.js` seeds Riff City and Drop the Beat style saves, plays, backs up, restores and recovers, then checks those saves are unchanged; it also checks that refresh and browser restart return to the right place.
+These need Node and Playwright. `playthrough.js` plays every job through the interface with a fresh synthetic player. It also covers close and reopen, backup, restore into a second empty profile, and cancelled, damaged, edited, newer-version, full-storage, failed-write and stale-tab restores. `scene.js` plays the playable Patch Wall (the first session and both versions of Cable Crew) with the mouse including cable drags, the keyboard only, and touch on an emulated phone. `trace.js` plays Where's the Sound? in its signal-path scene with the mouse (fixing on the equipment in the picture), the keyboard only, and touch on an emulated phone. `live.js` drags the Mic Detective stand with the mouse and with a finger (emulated phone) and checks the artist's reactions and the picture. `replays.js` plays the second version of every job that changes on replay. `app.js` checks the home screen, ranks, promotions, the Studio Showcase, character editing, song preview, reduce motion, Up next, offline start and phone layout. `safety.js` seeds Riff City and Drop the Beat style saves, plays, backs up, restores and recovers, then checks those saves are unchanged; it also checks that refresh and browser restart return to the right place.
 
 ## Optional: plugging it into Riff City later (not required, not done)
 
