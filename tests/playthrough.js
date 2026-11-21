@@ -151,10 +151,10 @@ async function newCtx(prof) {
   await startJob(page, 'room');
   await page.click('#its-record-take'); await sleep(500);
   log(await met(page, 'before'), 'Room Rescue: before take recorded');
-  await seg(page, 'Air conditioner', 'false');
-  await seg(page, 'Marcos sits', 'wall');
+  await page.click('#its-st-ac'); await page.click('#its-act-ac');
+  await page.click('#its-st-wall'); await page.click('#its-act-sit');
   log(await met(page, 'fix'), 'Room Rescue: hum removed and reflections tamed (AC off, moved to the absorber wall)');
-  await page.click('#its-record-take'); await sleep(500);
+  await page.click('#its-st-rec'); await page.click('#its-record-take'); await sleep(500);
   await page.click('[data-take="1"] button'); await sleep(800);
   await page.click('[data-take="2"] button'); await sleep(800);
   log(await met(page, 'after') && await met(page, 'compare'), 'Room Rescue: after take recorded and compared with the before take');

@@ -1,5 +1,6 @@
 /* Mic Detective as a playable live room: drag the mic stand (mouse and touch), hear the artist react,
-   and see direct and room sound drawn in the picture.  Run: node tests/live.js [OUTDIR]  (server on :8714) */
+   and see direct and room sound drawn in the picture. Room Rescue as a walkable live room (mouse,
+   keyboard, touch).  Run: node tests/live.js [OUTDIR]  (server on :8714) */
 const { chromium, devices } = require('playwright');
 const fs = require('fs');
 const os = require('os');
@@ -88,6 +89,68 @@ async function open(p, prof, variant) {
   const ov = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   log(await met(p, 'brief') && ov <= 0, 'Touch: the "roomy and natural" replay brief is met by the dragged placement; no sideways scrolling');
   await p.screenshot({ path: path.join(OUT, 'mic-room-phone.png'), fullPage: true });
+  await ctx.close();
+
+  // ================= Room Rescue: the walkable live room =================
+  const openRoom = async (pg, prof, variant) => {
+    await pg.goto(BASE + '?profile=' + prof);
+    await pg.click('#h-create'); await pg.click('#h-go-studio');
+    await pg.evaluate((v) => { const S = RC.studio; S.save.finishJob(S.slice, 'first'); for (let i = 0; i < v; i++) S.save.finishJob(S.slice, 'room'); S.go('job', 'room'); }, variant);
+    await pg.waitForSelector('.its-rr');
+  };
+  const rr = (pg, cls) => pg.$eval('.its-rr', (s, c) => s.classList.contains(c), cls);
+  const bub = (pg) => pg.textContent('.its-w-bubble');
+  const bounceOp = (pg) => pg.$eval('.its-rr .rr-bounce', (e) => Number(e.style.opacity));
+  const ringN = (pg) => pg.$$eval('.its-rr .rr-rings circle', (c) => c.length);
+
+  // ---------------- Mouse: click places in the picture (Marcos starts by the glass) ----------------
+  ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+  await openRoom(p, 'RM' + Date.now().toString(36), 0);
+  const bareBounce = await bounceOp(p); const bareRings = await ringN(p);
+  log(await rr(p, 'ac-on') && /fighting me/.test(await bub(p)) && bareBounce > 0.8 && bareRings === 5, 'Room Rescue opens on a bare room: AC humming, a strong bounce off the glass, five rings', `bounce ${bareBounce} rings ${bareRings}`);
+  await p.click('.its-w-hit[data-station="rec"]'); await p.click('#its-record-take'); await sleep(300);
+  log(await met(p, 'before') && /rumble and the clang/.test(await bub(p)), 'Clicking the recorder cart and recording: before take, Marcos describes the problem');
+  await p.locator('button', { hasText: 'Listen live' }).first().click(); await sleep(300);
+  await p.click('.its-w-hit[data-station="ac"]'); await p.click('#its-act-ac'); await sleep(200);
+  log(!(await rr(p, 'ac-on')) && /rumble's gone/.test(await bub(p)) && await rr(p, 'rolling'), 'Clicking the AC in the picture and switching it off: hum lines stop, Marcos reacts, the live loop keeps playing');
+  await p.click('.its-w-hit[data-station="blankets"]'); await p.click('#its-act-blankets'); await sleep(200);
+  const hungBounce = await bounceOp(p);
+  log(await rr(p, 'blankets') && await met(p, 'fix') && hungBounce < bareBounce - 0.3 && (await ringN(p)) === 3, 'Hanging blankets over the glass fixes the room (as Benny\'s hint says): weaker bounce, fewer rings', `bounce ${hungBounce} rings ${await ringN(p)}`);
+  await p.click('#its-st-rec'); await p.click('#its-record-take'); await sleep(300);
+  await p.click('[data-take="1"] button'); await sleep(500);
+  await p.click('[data-take="2"] button'); await sleep(500);
+  log(await met(p, 'after') && await met(p, 'compare'), 'After take recorded and compared with the before take');
+  await p.locator('.its-world').screenshot({ path: path.join(OUT, 'room-rescue-desktop.png') });
+  await ctx.close();
+
+  // ---------------- Keyboard only (Marcos starts in the middle): arrows walk, Enter uses ----------------
+  ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+  await openRoom(p, 'RK' + Date.now().toString(36), 1);
+  await p.focus('.its-rr'); await p.keyboard.press('Enter'); await sleep(200);
+  for (let i = 0; i < 4; i++) await p.keyboard.press('ArrowLeft');
+  await p.keyboard.press('Enter');
+  await p.keyboard.press('ArrowRight');
+  const atMiddle = /Middle of the room/.test(await p.textContent('.its-w-panel'));
+  await p.focus('#its-act-rug'); await p.keyboard.press('Enter'); await sleep(200);
+  const rugFix = await rr(p, 'rug') && await met(p, 'fix');
+  await p.focus('.its-rr'); for (let i = 0; i < 3; i++) await p.keyboard.press('ArrowRight');
+  await p.keyboard.press('Enter'); await sleep(200);
+  log(atMiddle && rugFix && await met(p, 'before') && await met(p, 'after'), 'Keyboard only: before take, AC off, rug rolled out in the middle, after take');
+  await ctx.close();
+
+  // ---------------- Touch (iPhone 12 emulation): tap the place buttons ----------------
+  ctx = await b.newContext(devices['iPhone 12']);
+  p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+  await openRoom(p, 'RT' + Date.now().toString(36), 0);
+  await p.tap('#its-st-rec'); await p.tap('#its-record-take');
+  await p.tap('#its-st-ac'); await p.tap('#its-act-ac');
+  await p.tap('#its-st-wall'); await p.tap('#its-act-sit'); await sleep(900);
+  const seatX = await p.$eval('.its-rr .rr-marcos', (e) => e.style.transform);
+  const ovR = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await p.screenshot({ path: path.join(OUT, 'room-rescue-phone.png'), fullPage: true });
+  log(await met(p, 'fix') && /690px/.test(seatX) && ovR <= 0, 'Touch: Marcos moves to the absorber wall and the room is fixed; no sideways scrolling', `${seatX} overflow ${ovR}`);
   await b.close();
 
   log(errs.length === 0, 'No page errors' + (errs.length ? ': ' + errs.join('; ') : ''));

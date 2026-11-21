@@ -234,16 +234,25 @@
   });
 
   // ===========================================================================
-  // ROOM RESCUE
+  // ROOM RESCUE — a walkable live room. Walk to the air conditioner, the window, the
+  // blanket rack, the rug and the absorber wall; seat Marcos; record test takes on the cart.
+  // The hum lines, the reflection bounce and the ring of the room are drawn from the same
+  // numbers that drive the sound.
   // ===========================================================================
-  const POS = { window: { label: 'By the glass window', refl: 0.7 }, middle: { label: 'Middle of the room', refl: 0.3 }, wall: { label: 'By the absorber wall', refl: 0.1 } };
-  const SETUP = { bare: { label: 'Bare room', room: 0.6, decay: 1.7 }, treated: { label: 'Blankets up, rug down', room: 0.25, decay: 0.6 } };
-  const roomScore = (st) => POS[st.pos].refl + SETUP[st.setup].room;
+  const SEATS = { window: { label: 'By the glass window', x: 120, refl: 0.7 }, middle: { label: 'Middle of the room', x: 420, refl: 0.3 }, wall: { label: 'By the absorber wall', x: 690, refl: 0.1 } };
+  // Blankets over the glass halve its bounce; the rug stops the floor bounce in the middle.
+  const reflOf = (st) => SEATS[st.pos].refl * (st.pos === 'window' && st.blankets ? 0.4 : 1) * (st.pos === 'middle' && st.rug ? 0.5 : 1);
+  const ringOf = (st) => 0.6 - (st.blankets ? 0.2 : 0) - (st.rug ? 0.15 : 0);
+  const treat = (st) => ((st.blankets ? 0.2 : 0) + (st.rug ? 0.15 : 0)) / 0.35;
+  const roomScore = (st) => reflOf(st) + ringOf(st);
   const noiseDb = (st) => (st.ac ? -31 : -84);
   const roomOk = (st) => !st.ac && roomScore(st) <= 0.75;
+  const RR_ST = ['window', 'ac', 'middle', 'blankets', 'wall', 'rec'];
+  const RR_X = { window: 200, ac: 300, middle: 500, blankets: 590, wall: 770, rec: 850 }; // where the engineer stands
+  const RR_HIT = { window: [20, 230], middle: [330, 545], blankets: [545, 628], wall: [628, 800], rec: [800, 900] };
 
   S.defineJob({
-    id: 'room', room: 'live', artist: 'marcos', title: 'Room Rescue', variants: 2,
+    id: 'room', room: 'live', artist: 'marcos', title: 'Room Rescue', variants: 2, scene: true,
     request: 'My guitar sounds harsh and boomy in here, and there\'s a hum under everything.',
     goals: [
       { id: 'before', text: 'Record a test take of the room as it is' },
@@ -252,9 +261,9 @@
       { id: 'compare', text: 'Compare a before take and an after take' },
     ],
     hints: [
-      'Record a take first so you have something to compare against.',
-      'Listen in the gaps between strums: that steady rumble is the **air conditioner**.',
-      'Hard glass bounces sound straight back into the mic. Move Marcos away from the window, or soften the room — either can work.',
+      'Walk to the **recorder cart** and record a take first, so you have something to compare against.',
+      'Listen in the gaps between strums: that steady rumble is the **air conditioner**. Walk over and switch it off.',
+      'Hard glass bounces sound straight back into the mic. Move Marcos away from the window, or hang the **blankets** — either can work.',
     ],
     reed: [
       'The hum is a steady 60-cycle tone plus its harmonics. Steady noise is easiest to hear in the **gaps**, so watch the noise meter between notes.',
@@ -264,45 +273,107 @@
     learned: ['Steady **noise** shows up between notes.', 'Hard surfaces cause **reflections**; soft ones absorb them.', 'Record a **before** and **after** take so you can hear what changed.'],
     thanks: 'Clean and warm. Same guitar, different room!',
     mount(api) {
-      const st = api.variant === 1 ? { ac: true, pos: 'middle', setup: 'bare' } : { ac: true, pos: 'window', setup: 'bare' };
+      const st = { ac: true, pos: api.variant === 1 ? 'middle' : 'window', blankets: false, rug: false };
       const takes = [];
       const p = api.player('room');
       const played = new Set();
-      const build = (s) => (ctx, t0) => {
-        const g = A.src(ctx, 'guitar', A.lib.guitar, t0);
+      let at = 'rec';
+      // ---------- sound: every part of the room is a gain you can hear change live ----------
+      const build = (s, loop) => (ctx, t0) => {
+        const g = A.src(ctx, 'guitar', A.lib.guitar, t0, loop ? { loop: true } : undefined);
         const n = A.src(ctx, 'hvac', A.lib.hvac, t0, { loop: true });
         const out = ctx.createGain();
         const direct = gainNode(ctx, 1); const refl = ctx.createDelay(0.05); refl.delayTime.value = 0.0045;
-        const reflG = gainNode(ctx, POS[s.pos].refl); const roomSend = gainNode(ctx, SETUP[s.setup].room * 1.2);
-        const conv = ctx.createConvolver(); conv.normalize = false; conv.buffer = A.irBuffer(ctx, SETUP[s.setup].decay, 0.01, s.setup === 'bare' ? 0.15 : 0.6);
-        const noise = gainNode(ctx, s.ac ? 1 : 0);
+        const reflG = gainNode(ctx, 0); const roomSend = gainNode(ctx, 0);
+        const bare = ctx.createConvolver(); bare.normalize = false; bare.buffer = A.irBuffer(ctx, 1.7, 0.01, 0.15);
+        const soft = ctx.createConvolver(); soft.normalize = false; soft.buffer = A.irBuffer(ctx, 0.6, 0.01, 0.6);
+        const bareG = gainNode(ctx, 0); const softG = gainNode(ctx, 0);
+        const noise = gainNode(ctx, 0);
         g.connect(direct); direct.connect(out);
         g.connect(refl); refl.connect(reflG); reflG.connect(out);
-        g.connect(roomSend); roomSend.connect(conv); conv.connect(out);
+        g.connect(roomSend); roomSend.connect(bare); bare.connect(bareG); bareG.connect(out); roomSend.connect(soft); soft.connect(softG); softG.connect(out);
         n.connect(noise); noise.connect(out);
-        return { out, sources: [g, n], dur: g.buffer.duration };
+        const set = (q, now) => {
+          const t = treat(q); const at0 = now || ctx.currentTime;
+          [[reflG, reflOf(q)], [roomSend, ringOf(q) * 1.2], [bareG, 1 - t], [softG, t], [noise, q.ac ? 1 : 0]].forEach(([node, v]) => node.gain.setTargetAtTime(v, at0, 0.04));
+        };
+        set(s, t0);
+        return { out, sources: [g, n], dur: loop ? 600 : g.buffer.duration, set, live: Boolean(loop) };
       };
+      const desc = (s) => (s.ac ? 'AC on' : 'AC off') + ' · ' + SEATS[s.pos].label + ' · ' + (s.blankets && s.rug ? 'Blankets up, rug down' : s.blankets ? 'Blankets up' : s.rug ? 'Rug down' : 'Bare room');
+
+      // ---------- the room ----------
+      const who = S.PEOPLE.marcos;
+      const marcosArt = `<g transform="translate(${-50 * 0.95} ${300 - 158 * 0.95}) scale(0.95)">${ui.figure(Object.assign({}, who.look, { accessory: 'headphones' }))}</g>`
+        + '<g transform="translate(0 220) rotate(-28)"><ellipse cx="0" cy="0" rx="24" ry="17" fill="#B5651D" stroke="#2B2547" stroke-width="2"/><ellipse cx="-14" cy="0" rx="15" ry="13" fill="#C97A2E" stroke="#2B2547" stroke-width="2"/><circle cx="-4" cy="0" r="5" fill="#2B2547"/><rect x="20" y="-3" width="58" height="6" rx="2" fill="#5E3B28"/><rect x="76" y="-6" width="14" height="12" rx="3" fill="#2B2547"/></g>'
+        + '<g transform="translate(62 300)"><path d="M0 0 L0 -82 Q2 -96 -14 -102" stroke="#4F4C72" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M-18 2 Q0 -6 18 2" stroke="#4F4C72" stroke-width="4" fill="none" stroke-linecap="round"/><rect x="-24" y="-120" width="14" height="24" rx="7" fill="#C9CCEA" stroke="#2B2547" stroke-width="2"/></g>';
+      const foam = Array.from({ length: 24 }, (_, i) => `<path d="M${636 + (i % 6) * 26} ${64 + Math.floor(i / 6) * 40} l13 -16 l13 16 z" fill="#3E5C73" stroke="#22344A" stroke-width="1.5"/>`).join('');
+      const stage = svg(`<svg class="its-w-stage its-rr" viewBox="0 0 900 330" role="application" tabindex="0" aria-label="The live room. Left and right arrows walk between the window, the air conditioner, the middle of the room, the blanket rack, the absorber wall and the recorder cart; Enter uses what is there.">
+        <defs><linearGradient id="rr-wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5A4A90"/><stop offset="1" stop-color="#3A2F66"/></linearGradient>
+        <linearGradient id="rr-glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#BFE8FF"/><stop offset="1" stop-color="#6FA8D8"/></linearGradient></defs>
+        <rect width="900" height="330" fill="url(#rr-wall)"/><rect y="300" width="900" height="30" fill="#8A5A3E"/>
+        <text x="450" y="26" text-anchor="middle" class="its-w-sign">LIVE ROOM</text>
+        <g class="rr-window"><rect x="16" y="54" width="86" height="170" rx="4" fill="url(#rr-glass)" stroke="#1B1838" stroke-width="4"/><path d="M30 70 L60 70 L36 110 Z M70 150 L92 150 L76 180 Z" fill="#fff" opacity="0.55"/><text x="59" y="242" text-anchor="middle" class="rr-tag">GLASS</text></g>
+        <g class="rr-ac"><rect x="250" y="44" width="104" height="44" rx="8" fill="#DADCEB" stroke="#1B1838" stroke-width="3"/><path d="M262 76 H342 M262 82 H342" stroke="#8A8CA8" stroke-width="2"/><circle class="rr-led" cx="340" cy="56" r="5"/><text x="300" y="62" text-anchor="middle" font-size="10" fill="#1B1838" font-family="monospace">A/C</text></g>
+        <path class="rr-hum" d="M300 92 q12 10 0 20 q-12 10 0 20 q12 10 0 20"/>
+        <g class="rr-foam"><rect x="628" y="40" width="164" height="168" rx="6" fill="#2B3F55" stroke="#1B1838" stroke-width="3"/>${foam}<text x="710" y="226" text-anchor="middle" class="rr-tag">ABSORBER WALL</text></g>
+        <g class="rr-rack"><path d="M566 300 V150 M614 300 V150 M560 150 H620" stroke="#4F4C72" stroke-width="5" stroke-linecap="round"/><g class="rr-pile"><rect x="568" y="244" width="44" height="14" rx="4" fill="#3B6EA5" stroke="#1B1838" stroke-width="2"/><rect x="566" y="258" width="48" height="14" rx="4" fill="#7A4E9C" stroke="#1B1838" stroke-width="2"/><rect x="568" y="272" width="44" height="14" rx="4" fill="#3B6EA5" stroke="#1B1838" stroke-width="2"/></g><text x="590" y="140" text-anchor="middle" class="rr-tag">BLANKETS</text></g>
+        <g class="rr-hung"><path d="M10 48 H108 V236 Q84 226 59 236 Q34 226 10 236 Z" fill="#3B6EA5" stroke="#1B1838" stroke-width="3"/><path d="M24 60 V226 M44 60 V226 M64 60 V226 M84 60 V226" stroke="#2E5A8A" stroke-width="3"/><path d="M150 40 H236 V170 Q193 160 150 170 Z" fill="#7A4E9C" stroke="#1B1838" stroke-width="3"/><path d="M420 40 H520 V170 Q470 160 420 170 Z" fill="#3B6EA5" stroke="#1B1838" stroke-width="3"/></g>
+        <g class="rr-rug"><rect x="330" y="296" width="200" height="12" rx="6" fill="#D4563F" stroke="#1B1838" stroke-width="2.5"/><path d="M350 302 H510" stroke="#FFD166" stroke-width="2" stroke-dasharray="8 6"/></g>
+        <g class="rr-rugroll"><rect x="482" y="280" width="54" height="20" rx="10" fill="#D4563F" stroke="#1B1838" stroke-width="2.5"/><circle cx="530" cy="290" r="7" fill="#B03E2B" stroke="#1B1838" stroke-width="2"/></g>
+        <g class="rr-cart"><rect x="812" y="200" width="76" height="52" rx="8" fill="#2E2650" stroke="#8E8BC4" stroke-width="3"/><circle cx="834" cy="222" r="11" fill="#121129" stroke="#B4B0DA" stroke-width="2.5"/><circle cx="866" cy="222" r="11" fill="#121129" stroke="#B4B0DA" stroke-width="2.5"/><circle class="rr-recled" cx="878" cy="208" r="4"/><path d="M818 252 V292 M882 252 V292" stroke="#4F4C72" stroke-width="4"/><circle cx="818" cy="296" r="5" fill="#1B1838"/><circle cx="882" cy="296" r="5" fill="#1B1838"/><text x="850" y="190" text-anchor="middle" class="rr-tag">RECORDER</text></g>
+        <g class="rr-rings"></g><path class="rr-bounce"/>
+        <g class="rr-marcos">${marcosArt}</g>
+        <g class="its-w-point" opacity="0"><circle r="34" fill="none" stroke="#FFD166" stroke-width="5" stroke-dasharray="8 6"/><path d="M0 -60 L-10 -44 L10 -44Z" fill="#FFD166"/></g>
+        <g class="its-w-eng">${'<g transform="scale(0.72)">' + ui.figure(S.host.character().look, S.host.wardrobe.wornStudio()) + '</g>'}</g>
+        ${Object.entries(RR_HIT).map(([k, [x0, x1]]) => `<rect class="its-w-hit" data-station="${k}" x="${x0}" y="34" width="${x1 - x0}" height="276" fill="transparent"/>`).join('')}
+        <rect class="its-w-hit" data-station="ac" x="240" y="34" width="124" height="104" fill="transparent"/>
+      </svg>`);
+      const eng = stage.querySelector('.its-w-eng');
+      const marcos = stage.querySelector('.rr-marcos');
+      const rings = stage.querySelector('.rr-rings');
+      const bounce = stage.querySelector('.rr-bounce');
+      const pointer = stage.querySelector('.its-w-point');
+      function drawRoom() {
+        const sx = SEATS[st.pos].x;
+        marcos.style.transform = `translateX(${sx}px)`;
+        stage.classList.toggle('ac-on', st.ac);
+        stage.classList.toggle('blankets', st.blankets);
+        stage.classList.toggle('rug', st.rug);
+        stage.classList.toggle('fixed', roomOk(st));
+        // The ring of the room: more, stronger circles while the room is bare.
+        const ring = ringOf(st); const nR = Math.round(ring * 8);
+        rings.innerHTML = Array.from({ length: nR }, (_, i) => `<circle cx="${sx}" cy="220" r="${30 + i * 22}" style="opacity:${(0.75 - i * 0.13).toFixed(2)};animation-duration:${(0.6 + ring * 2).toFixed(2)}s"/>`).join('');
+        // The first reflection: guitar → the nearest hard surface → mic. Brighter = louder.
+        const mx = sx + 48; const my = 186;
+        const d = st.pos === 'window' ? `M${sx} 220 L102 150 L${mx} ${my}` : st.pos === 'middle' ? `M${sx} 222 L${sx + 26} 298 L${mx} ${my}` : `M${sx} 220 L${sx} 120 L${mx} ${my}`;
+        bounce.setAttribute('d', d);
+        bounce.style.opacity = (0.12 + reflOf(st) * 1.2).toFixed(2);
+        bounce.style.strokeWidth = (2 + reflOf(st) * 8).toFixed(1);
+      }
+
+      // ---------- Marcos talks ----------
+      const bubble = h('p.its-w-bubble', { 'aria-live': 'polite' }, h('b', 'Marcos: '), h('span', '“Listen to this room… it\'s fighting me. Can you walk around and fix it?”'));
+      const say = (t) => { bubble.lastChild.textContent = '“' + t + '”'; bubble.classList.remove('pop'); void bubble.offsetWidth; bubble.classList.add('pop'); };
+
+      // ---------- meters, takes, feedback ----------
       const meters = h('div.its-room-meters');
-      const ctrl = h('div.its-room-ctrls');
       const takeList = h('div.its-takes');
       const fb = h('p.its-feedback', { 'aria-live': 'polite' });
-      const desc = (s) => (s.ac ? 'AC on' : 'AC off') + ' · ' + POS[s.pos].label + ' · ' + SETUP[s.setup].label;
-      function renderMeters() {
+      function bar(label, pct, text) {
+        return h('div.its-hbar', h('span', label), h('span.its-hbar-track', h('i', { style: { width: (clamp(pct, 0, 1) * 100).toFixed(0) + '%' } }), h('em', { style: { left: '58%' } })), h('small', text));
+      }
+      function changed(line) {
         const nd = noiseDb(st); const rs = roomScore(st);
         S.clear(meters).append(
           bar('Hum / noise between notes', (nd + 90) / 60, nd > -60 ? nd.toFixed(0) + ' dB — audible hum' : 'below hearing'),
           bar('Reflections and room ring', rs / 1.3, rs <= 0.75 ? 'under control' : 'harsh / boomy'),
           h('p.its-assist-only.small', 'Target: noise below −60 dB and the reflection bar under the line.'));
         api.goal('fix', roomOk(st));
-      }
-      function bar(label, pct, text) {
-        return h('div.its-hbar', h('span', label), h('span.its-hbar-track', h('i', { style: { width: (clamp(pct, 0, 1) * 100).toFixed(0) + '%' } }), h('em', { style: { left: '58%' } })), h('small', text));
-      }
-      function renderCtrls() {
-        S.clear(ctrl).append(
-          ui.seg('Air conditioner', [{ value: true, label: 'On' }, { value: false, label: 'Off' }], st.ac, (v) => { st.ac = v; renderMeters(); }),
-          ui.seg('Marcos sits', Object.entries(POS).map(([k, v]) => ({ value: k, label: v.label })), st.pos, (v) => { st.pos = v; renderMeters(); }),
-          ui.seg('Room setup', Object.entries(SETUP).map(([k, v]) => ({ value: k, label: v.label })), st.setup, (v) => { st.setup = v; renderMeters(); }));
+        if (p.graph && p.graph.live) p.graph.set(st); // recorded takes keep the room they were recorded in
+        drawRoom();
+        if (line) say(line);
+        if (at !== 'rec') showPanel(at);
       }
       function recordTake() {
         const snap = Object.assign({}, st);
@@ -312,11 +383,14 @@
         if (n === 1 || !isFixed) api.goal('before', api.met('before') || !isFixed);
         if (isFixed) api.goal('after');
         p.play(build(snap));
+        stage.classList.add('recording'); setTimeout(() => stage.classList.remove('recording'), 2500);
         renderTakes();
         fb.textContent = 'Take ' + n + ' recorded: ' + desc(snap) + '.';
+        say(isFixed ? 'That one felt clean. Play it next to the first take!' : n === 1 ? 'OK, that\'s how it sounds now. Hear the rumble and the clang?' : 'Still a bit rough in here. Keep going.');
       }
       function renderTakes() {
         S.clear(takeList);
+        if (!takes.length) takeList.appendChild(h('p.its-muted.small', 'No test takes yet. Record one at the recorder cart.'));
         takes.forEach((t) => takeList.appendChild(h('div.its-take' + (t.fixed ? '.good' : ''), { dataset: { take: t.n } },
           h('b', 'Take ' + t.n), h('small', desc(t.snap)),
           h('small', 'Hum ' + (t.snap.ac ? noiseDb(t.snap) + ' dB' : 'gone') + ' · room ' + (roomScore(t.snap) <= 0.75 ? 'controlled' : 'harsh')),
@@ -327,11 +401,84 @@
         const after = takes.filter((t) => t.fixed).some((t) => played.has(t.n));
         if (before && after) { api.goal('compare'); fb.textContent = 'Hear it? The hum between strums is gone, and each strum stops cleanly instead of ringing and clanging off the glass.'; }
       }
-      renderCtrls(); renderMeters();
-      api.el.appendChild(h('div.its-panel',
-        h('h2', 'Live Room setup'), ctrl, meters,
-        h('div.row', h('button.btn.primary', { type: 'button', id: 'its-record-take', onclick: recordTake }, '⏺ Record a test take'), ui.playBtn('Listen live', p, (ctx, t0) => build(Object.assign({}, st))(ctx, t0))),
+
+      // ---------- stations ----------
+      const panel = h('div.its-w-panel', { 'aria-live': 'polite' });
+      const stBtns = {};
+      const sit = (k) => {
+        if (st.pos === k) return;
+        st.pos = k;
+        changed(k === 'window' ? 'Right by the glass… it throws my guitar straight back at me. Hard and clangy.'
+          : k === 'wall' ? 'These foam panels soak it all up. Much softer back here.'
+            : st.rug ? 'Middle of the room, rug under my feet. Not bad!' : 'Middle of the room. The floor still bounces a bit of boom up at me.');
+      };
+      const useAt = (k) => {
+        if (k === 'ac') { st.ac = !st.ac; changed(st.ac ? 'Ugh, the rumble\'s back.' : 'Ahh! The rumble\'s gone. I didn\'t even notice it until it stopped.'); }
+        else if (k === 'blankets') { st.blankets = !st.blankets; changed(st.blankets ? 'Whoa, the room stopped ringing so long after each strum.' : 'And it\'s all bright and ringy again.'); }
+        else if (k === 'rec') recordTake();
+        else sit(k);
+      };
+      const act = (id, label, k) => h('button.btn.primary', { type: 'button', id, onclick: () => useAt(k) }, label);
+      function showPanel(k) {
+        S.clear(panel);
+        if (k === 'window') panel.append(h('h3', '🪟 The glass window'), h('p.small', 'Glass is hard and flat, so sound bounces straight off it. Sit next to it and the bounce arrives at the mic a few milliseconds after the guitar — a hard, hollow edge.'), st.pos === 'window' ? h('p.small', h('b', 'Marcos is sitting here.')) : act('its-act-sit', '🪑 Ask Marcos to sit here', 'window'));
+        else if (k === 'ac') panel.append(h('h3', '❄️ The air conditioner'), h('p.small', 'It keeps the room cool, but its motor hums a steady low note. Steady noise hides under the music and shows up in the gaps between strums.'), act('its-act-ac', st.ac ? '⏻ Switch the AC off' : '⏻ Switch the AC back on', 'ac'));
+        else if (k === 'middle') panel.append(h('h3', '🟫 Middle of the room'), h('p.small', 'Away from the walls, but the bare wooden floor still bounces sound up. A rug soaks up that floor bounce and shortens the ring.'),
+          h('div.row', st.pos === 'middle' ? h('b.small', 'Marcos is sitting here.') : act('its-act-sit', '🪑 Ask Marcos to sit here', 'middle'),
+            h('button.btn', { type: 'button', id: 'its-act-rug', onclick: () => { st.rug = !st.rug; changed(st.rug ? 'The rug takes the edge off — my strums stop sooner.' : 'Back to the bare floor.'); } }, st.rug ? '🧺 Roll up the rug' : '🧺 Roll out the rug')));
+        else if (k === 'blankets') panel.append(h('h3', '🛏️ Moving blankets'), h('p.small', 'Thick soft blankets soak up sound instead of bouncing it back. Hung over the glass and the bare walls, they cut the bounce and make the room ring for a shorter time.'), act('its-act-blankets', st.blankets ? '⬇ Take the blankets down' : '⬆ Hang the blankets', 'blankets'));
+        else if (k === 'wall') panel.append(h('h3', '🟦 The absorber wall'), h('p.small', 'Foam wedges trap sound in their gaps. Very little bounces back, so a player sitting here hears mostly their own instrument.'), st.pos === 'wall' ? h('p.small', h('b', 'Marcos is sitting here.')) : act('its-act-sit', '🪑 Ask Marcos to sit here', 'wall'));
+        else panel.append(h('h3', '⏺ The recorder cart'), h('p.small', 'Record a short test take of the room as it is now. Keep the before take: it\'s the only way to prove what you changed.'), act('its-record-take', '⏺ Record a test take', 'rec'));
+      }
+      function goTo(k) {
+        at = k;
+        eng.style.transform = `translate(${RR_X[k] - 36}px, ${302 - 113}px)`;
+        eng.classList.remove('walk'); void eng.getBoundingClientRect(); eng.classList.add('walk');
+        Object.entries(stBtns).forEach(([id, b]) => b.setAttribute('aria-pressed', String(id === k)));
+        showPanel(k);
+      }
+      const LABEL = { window: '🪟 Window', ac: '❄️ Air con', middle: '🟫 Middle', blankets: '🛏️ Blankets', wall: '🟦 Absorber', rec: '⏺ Recorder' };
+      const stationBar = h('nav.its-w-stations.six', { 'aria-label': 'Places in the live room' },
+        RR_ST.map((k) => (stBtns[k] = h('button.btn', { type: 'button', id: 'its-st-' + k, dataset: { station: k }, onclick: () => goTo(k) }, LABEL[k]))));
+      stage.querySelectorAll('.its-w-hit').forEach((r) => r.addEventListener('click', () => goTo(r.dataset.station)));
+      stage.addEventListener('keydown', (e) => {
+        const i = RR_ST.indexOf(at);
+        if (e.key === 'ArrowLeft' && i > 0) { e.preventDefault(); goTo(RR_ST[i - 1]); }
+        else if (e.key === 'ArrowRight' && i < RR_ST.length - 1) { e.preventDefault(); goTo(RR_ST[i + 1]); }
+        else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); useAt(at); }
+      });
+
+      // ---------- Benny points at the next useful thing ----------
+      const bennyBox = h('div.its-w-benny', { 'aria-live': 'polite' });
+      const tip = () => {
+        if (!takes.length) return { station: 'rec', text: 'Before you touch anything, record a test take at the recorder cart. You\'ll want it for comparing later.' };
+        if (st.ac) return { station: 'ac', text: 'Hear that low rumble between strums? Something on the wall is humming.' };
+        if (!roomOk(st)) return st.pos === 'window' ? { station: 'blankets', text: 'That glass is bouncing the guitar back. Cover it with blankets, or move Marcos somewhere softer.' } : { station: 'wall', text: 'The room still rings. Soften it, or move Marcos to the absorber wall.' };
+        if (!api.met('after')) return { station: 'rec', text: 'Sounds better from here. Prove it: record an after take.' };
+        return { station: null, text: 'Now play a before take and an after take, one after the other.' };
+      };
+      const benny = h('button.btn', { type: 'button', id: 'its-benny', onclick: () => {
+        const t = tip();
+        S.clear(bennyBox).appendChild(ui.say('benny', t.text));
+        Object.values(stBtns).forEach((b) => b.classList.remove('its-pulse'));
+        if (t.station) {
+          stBtns[t.station].classList.add('its-pulse');
+          pointer.setAttribute('transform', `translate(${{ window: 59, ac: 302, middle: 430, blankets: 590, wall: 710, rec: 850 }[t.station]} ${t.station === 'ac' ? 140 : 150})`);
+          pointer.setAttribute('opacity', '1');
+          setTimeout(() => pointer.setAttribute('opacity', '0'), 3500);
+        }
+      } }, '💬 Benny, what should I look at?');
+      ui.live(() => stage.classList.toggle('rolling', p.playing));
+
+      const listenBtn = ui.playBtn('Listen live (loops)', p, (ctx, t0) => build(Object.assign({}, st), true)(ctx, t0));
+      renderTakes(); changed();
+      api.el.appendChild(h('div.its-world', { id: 'its-world' },
+        bubble,
+        h('div.its-w-stagewrap', stage),
+        h('div.row.its-w-controls', listenBtn, benny),
+        stationBar, bennyBox, panel, meters,
         h('h3', 'Test takes'), takeList, fb));
+      goTo('rec');
     },
   });
 

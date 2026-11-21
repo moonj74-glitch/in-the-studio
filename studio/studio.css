@@ -520,3 +520,27 @@ svg .fig-eyes { transform-box: fill-box; transform-origin: center; animation: it
 .its-micfield.dragging { touch-action: none; }
 .its-mic-bubble { margin: 8px 0; }
 .reduce-motion .its-micfield .direct, .reduce-motion .its-micfield .refl { animation: none !important; }
+
+/* Room Rescue: the walkable live room. */
+.its-w-stations.six { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+@media (max-width: 640px) { .its-w-stations.six { grid-template-columns: repeat(3, minmax(0, 1fr)); } .its-w-stations.six .btn { font-size: 0.8rem; padding: 6px 4px; } }
+.its-rr .rr-tag { font-family: var(--display); font-size: 11px; fill: #FFD166; letter-spacing: 1.5px; }
+.its-rr .rr-marcos { transition: transform 0.7s cubic-bezier(.4, .1, .3, 1); }
+.its-rr .rr-led { fill: #3A3764; }
+.its-rr.ac-on .rr-led { fill: #3AD4A9; }
+.its-rr .rr-hum { fill: none; stroke: #FF8FB1; stroke-width: 4; stroke-linecap: round; opacity: 0; }
+.its-rr.ac-on .rr-hum { opacity: 0.9; stroke-dasharray: 6 5; animation: its-flow 0.5s linear infinite; }
+.its-rr.ac-on .rr-ac { animation: its-buzz 0.12s linear infinite; }
+@keyframes its-buzz { 50% { transform: translateX(1px); } }
+.its-rr .rr-hung, .its-rr .rr-rug { display: none; }
+.its-rr.blankets .rr-hung, .its-rr.rug .rr-rug { display: inline; }
+.its-rr.blankets .rr-pile, .its-rr.rug .rr-rugroll { display: none; }
+.its-rr .rr-rings circle { fill: none; stroke: #FFD166; stroke-width: 2.5; }
+.its-rr.rolling .rr-rings circle { animation: its-ring linear infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes its-ring { from { transform: scale(0.85); } to { transform: scale(1.12); stroke-opacity: 0.2; } }
+.its-rr .rr-bounce { fill: none; stroke: #FF6B6B; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 10 6; }
+.its-rr.rolling .rr-bounce { animation: its-flow 0.6s linear infinite; }
+.its-rr .rr-recled { fill: #5A1F3A; }
+.its-rr.recording .rr-recled { fill: #E5383B; }
+.its-rr.fixed .rr-rings circle { stroke: #3AD4A9; }
+.reduce-motion .its-rr *, .reduce-motion .its-rr { animation: none !important; transition: none !important; }

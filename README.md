@@ -55,6 +55,14 @@ shows the direct sound and dashed blue lines show the room's reflections; they c
 While it plays, the artist tells you in plain words what they hear ("whoa, lots of bass", "I sound far
 away", "it's muffled, are you behind me?"). The readout, A/B compare and all three briefs are kept.
 
+**Room Rescue is now a walkable live room.** Walk to the air conditioner, the glass window, the
+blanket rack, the rug, the absorber wall and the recorder cart (tap the picture, the place buttons,
+or left/right arrows and Enter). Switch the humming AC off, hang blankets over the glass, roll out the
+rug or move Marcos to another seat, and he says what changed. Hum lines, the bounce off the nearest
+hard surface and the rings of the room are drawn from the same numbers as the sound, and **Listen live**
+now loops so you hear each change while it plays. Blankets over the glass are now enough to fix the
+room, as Benny's hint always said. Before/after takes, goals and rewards are kept.
+
 ## New in 0.9.0: a playable Patch Wall
 
 The first session ("I can't hear myself") and Cable Crew are now played in a studio scene instead
