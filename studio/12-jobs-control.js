@@ -17,7 +17,7 @@
   ];
   const PARTS = [['vox', 'Vocal', 'juniper', A.lib.juniper], ['gtr', 'Guitar', 'guitar', A.lib.guitar], ['bass', 'Bass', 'bass', A.lib.bass], ['drums', 'Drums', 'drums', A.lib.drums]];
   S.defineJob({
-    id: 'hotline', room: 'control', artist: 'juniper', title: 'Headphone Hotline', variants: 2,
+    id: 'hotline', room: 'control', artist: 'juniper', title: 'Headphone Hotline', variants: 2, scene: true,
     request: HOT[0].text,
     requestFor: (v) => HOT[v % 2].text,
     goals: (v) => [
@@ -26,9 +26,9 @@
       { id: 'switch', text: 'Switch between the two feeds to check both' },
     ],
     hints: [
-      'There are two rows of controls. The top row is the **record mix**. The bottom row is the **cue mix** — only the performer hears it.',
-      'Raise the cue send for the instrument they asked for by 6 dB or more. Leave the top row alone.',
-      'Use **Listen to** to flip between the control room and their headphones.',
+      'The faders on the **desk** are the **record mix**. The knobs on the **cue box** are the **cue mix** — only the performer hears it.',
+      'At the cue box, raise the send for the instrument they asked for by 6 dB or more. Leave the desk faders alone.',
+      'While the band plays, listen at the **speakers** and in the **booth** (or use **Listen to**) to flip between the control room and their headphones.',
     ],
     reed: [
       'Each channel has a main fader for the record mix and separate **send** knobs for each headphone mix. Changing a send never changes the record.',
@@ -66,33 +66,161 @@
         graph.set();
         return graph;
       };
+      const who = S.PEOPLE[brief.who];
+      const first = who.name.split(' ')[0];
+      const inst = brief.want === 'gtr' ? 'guitar' : 'bass';
       const fb = h('p.its-feedback', { 'aria-live': 'polite' });
       const resetBtn = h('button.btn.small', { type: 'button', hidden: true, onclick: () => { Object.assign(rec, recStart); recSliders.forEach((s, i) => s.set(recStart[PARTS[i][0]], true)); update(); } }, 'Reset the record mix');
+
+      // ---------- the control room: speakers (record mix), desk faders, cue box, booth (cue mix) ----------
+      const HL_ST = ['speakers', 'desk', 'cue', 'booth'];
+      const HL_X = { speakers: 120, desk: 364, cue: 590, booth: 722 }; // where the engineer stands
+      const HL_HIT = { speakers: [20, 215], desk: [215, 505], cue: [505, 680], booth: [680, 890] };
+      const SHORT = { vox: 'VOX', gtr: 'GTR', bass: 'BASS', drums: 'DRM' };
+      const lvl = (db) => clamp((db + 30) / 36, 0, 1);
+      const meter = (x0, kind) => PARTS.map(([id], i) => `<rect class="hl-bar${id === brief.want ? ' want' : ''}" data-mix="${kind}" data-ch="${id}" x="${x0 + 14 + i * 40}" y="56" width="26" height="40"/><text x="${x0 + 27 + i * 40}" y="110" text-anchor="middle" class="hl-small">${SHORT[id]}</text>`).join('');
+      const stage = S.svg(`<svg class="its-w-stage its-hl" viewBox="0 0 900 330" role="application" tabindex="0" aria-label="The control room. Left and right arrows walk between the speakers, the desk, the cue box and the booth window; Enter listens or picks up the controls there.">
+        <rect width="900" height="330" fill="#2E2A55"/><rect y="300" width="900" height="30" fill="#4A3B5E"/>
+        <text x="450" y="26" text-anchor="middle" class="its-w-sign">CONTROL ROOM</text>
+        <rect x="22" y="36" width="180" height="82" rx="6" fill="#121129" stroke="#8E8BC4" stroke-width="2"/><text x="112" y="50" text-anchor="middle" class="hl-tag">RECORD MIX</text>${meter(22, 'rec')}
+        <g class="hl-spk"><rect x="30" y="128" width="62" height="92" rx="6" fill="#1B1838" stroke="#8E8BC4" stroke-width="3"/><circle cx="61" cy="150" r="10" fill="#3A3764"/><circle cx="61" cy="190" r="20" fill="#3A3764" stroke="#121129" stroke-width="3"/>
+          <rect x="128" y="128" width="62" height="92" rx="6" fill="#1B1838" stroke="#8E8BC4" stroke-width="3"/><circle cx="159" cy="150" r="10" fill="#3A3764"/><circle cx="159" cy="190" r="20" fill="#3A3764" stroke="#121129" stroke-width="3"/>
+          <path d="M61 220 V300 M159 220 V300" stroke="#4F4C72" stroke-width="5"/></g>
+        <path class="hl-waves" d="M196 168 q12 22 0 44 M208 158 q18 32 0 64 M100 168 q-12 22 0 44"/>
+        <path class="hl-wire rec" d="M246 204 C 222 204 214 176 192 176"/>
+        <path d="M226 300 L246 140 L482 140 L502 300 Z" fill="#3A3560" stroke="#1B1838" stroke-width="3"/>
+        <text x="364" y="132" text-anchor="middle" class="hl-tag">DESK · RECORD FADERS</text><circle class="hl-warn" cx="470" cy="154" r="7"/>
+        ${PARTS.map(([id], i) => `<rect x="${267 + i * 52}" y="150" width="6" height="120" rx="3" fill="#121129"/><rect class="hl-fader" data-ch="${id}" x="${256 + i * 52}" y="-7" width="28" height="14" rx="3" fill="#DADCEB" stroke="#1B1838" stroke-width="2"/><text x="${270 + i * 52}" y="290" text-anchor="middle" class="hl-small">${SHORT[id]}</text>`).join('')}
+        <path class="hl-wire cue" d="M660 196 C 676 196 672 150 690 150"/>
+        <text x="590" y="162" text-anchor="middle" class="hl-tag">CUE A → ${first.toUpperCase()}</text>
+        <rect x="520" y="170" width="140" height="64" rx="8" fill="#1B1838" stroke="#3AD4A9" stroke-width="3"/><path d="M590 234 V300 M570 300 H610" stroke="#4F4C72" stroke-width="5"/>
+        ${PARTS.map(([id], i) => `<circle cx="${539 + i * 34}" cy="198" r="12" fill="#3A3764" stroke="${id === brief.want ? '#FFD166' : '#B4B0DA'}" stroke-width="2.5"/><line class="hl-knob" data-ch="${id}" x1="0" y1="0" x2="0" y2="-10" stroke="#fff" stroke-width="3" stroke-linecap="round"/><text x="${539 + i * 34}" y="226" text-anchor="middle" class="hl-small">${SHORT[id]}</text>`).join('')}
+        <rect x="698" y="36" width="186" height="82" rx="6" fill="#121129" stroke="#3AD4A9" stroke-width="2"/><text x="791" y="50" text-anchor="middle" class="hl-tag tight">${first.toUpperCase()}'S HEADPHONES</text>${meter(698, 'cue')}
+        <rect class="hl-booth" x="690" y="126" width="194" height="138" rx="6" fill="#244A5A" stroke="#1B1838" stroke-width="4"/><path d="M706 140 L736 140 L712 176 Z" fill="#fff" opacity="0.25"/>
+        <g transform="translate(${787 - 50 * 0.66} ${262 - 158 * 0.66}) scale(0.66)">${ui.figure(Object.assign({}, who.look, { accessory: 'headphones' }))}</g>
+        <circle class="hl-glow" cx="787" cy="${262 - 158 * 0.66 + 30}" r="30"/>
+        <g class="its-w-point" opacity="0"><circle r="34" fill="none" stroke="#FFD166" stroke-width="5" stroke-dasharray="8 6"/><path d="M0 -60 L-10 -44 L10 -44Z" fill="#FFD166"/></g>
+        <g class="its-w-eng">${'<g transform="scale(0.72)">' + ui.figure(S.host.character().look, S.host.wardrobe.wornStudio()) + '</g>'}</g>
+        ${Object.entries(HL_HIT).map(([k, [x0, x1]]) => `<rect class="its-w-hit" data-station="${k}" x="${x0}" y="30" width="${x1 - x0}" height="280" fill="transparent"/>`).join('')}
+      </svg>`);
+      const eng = stage.querySelector('.its-w-eng');
+      const pointer = stage.querySelector('.its-w-point');
+      function drawRoom(kept, more) {
+        PARTS.forEach(([id], i) => {
+          stage.querySelector(`.hl-fader[data-ch="${id}"]`).setAttribute('transform', `translate(0 ${(270 - lvl(rec[id]) * 120).toFixed(1)})`);
+          stage.querySelector(`.hl-knob[data-ch="${id}"]`).setAttribute('transform', `translate(${539 + i * 34} 198) rotate(${(lvl(cue[id]) * 270 - 135).toFixed(0)})`);
+          [['rec', rec], ['cue', cue]].forEach(([k, store]) => { const b = stage.querySelector(`.hl-bar[data-mix="${k}"][data-ch="${id}"]`); const ht = 4 + lvl(store[id]) * 36; b.setAttribute('height', ht.toFixed(1)); b.setAttribute('y', (96 - ht).toFixed(1)); });
+        });
+        stage.classList.toggle('rec-changed', !kept);
+        stage.classList.toggle('cue-ok', more);
+        stage.classList.toggle('hear-rec', listen === 'rec');
+        stage.classList.toggle('hear-cue', listen === 'cue');
+      }
+
+      // ---------- the performer talks back ----------
+      const bubble = h('p.its-w-bubble', { 'aria-live': 'polite' }, h('b', first + ' (talkback): '), h('span', '“' + brief.text + '”'));
+      const say = (t) => { bubble.lastChild.textContent = '“' + t + '”'; bubble.classList.remove('pop'); void bubble.offsetWidth; bubble.classList.add('pop'); };
+      let was = { kept: true, more: false, crowded: false };
+
       function update() {
         if (p.graph) p.graph.set();
         const kept = PARTS.every(([id]) => rec[id] === recStart[id]);
+        const up = cue[brief.want] - cueStart[brief.want];
         const others = PARTS.filter(([id]) => id !== brief.want).map(([id]) => cue[id] - cueStart[id]);
-        const more = cue[brief.want] - cueStart[brief.want] >= 6 && cue[brief.want] - cueStart[brief.want] - Math.max(...others) >= 4;
+        const more = up >= 6 && up - Math.max(...others) >= 4;
+        const crowded = up >= 6 && !more;
         api.goal('keep', kept);
         api.goal('more', more);
         resetBtn.hidden = kept;
         if (!kept) fb.textContent = 'Careful: that\'s the RECORD mix. Everyone who hears the song gets that change, not just the performer.';
-        else if (more) fb.textContent = 'The cue mix has more ' + (brief.want === 'gtr' ? 'guitar' : 'bass') + ' and the record mix is untouched. Flip between the feeds to hear it.';
+        else if (more) fb.textContent = 'The cue mix has more ' + inst + ' and the record mix is untouched. Flip between the feeds to hear it.';
+        else if (listen === 'rec' && p.playing && PARTS.some(([id]) => cue[id] !== cueStart[id])) fb.textContent = 'The speakers play the record mix, so cue knobs change nothing out here. Listen in the booth to hear them.';
         else fb.textContent = '';
+        // The aha: a record fader never reaches the headphones; a cue send never reaches the record.
+        if (!kept && was.kept) say('Did you change something? My headphones sound exactly the same.');
+        else if (more && !was.more) say('There it is! Now I can hear the ' + inst + '.');
+        else if (crowded && !was.crowded) say('Everything got louder, but the ' + inst + ' is still buried.');
+        else if (!more && was.more) say('Aw, the ' + inst + ' faded out again.');
+        was = { kept, more, crowded };
         if (api.met('more') && api.met('keep') && heard.rec && heard.cue) api.goal('switch');
+        drawRoom(kept, more);
       }
-      const listenSeg = ui.seg('Listen to:', [{ value: 'rec', label: '🔊 Control room (record mix)' }, { value: 'cue', label: '🎧 ' + S.PEOPLE[brief.who].name + '\'s headphones (cue mix)' }], 'rec', (v) => { listen = v; if (p.playing) heard[v] = true; update(); });
+      const listenSeg = ui.seg('Listen to:', [{ value: 'rec', label: '🔊 Control room (record mix)' }, { value: 'cue', label: '🎧 ' + who.name + '\'s headphones (cue mix)' }], 'rec', (v) => setListen(v));
+      function setListen(v) {
+        listen = v; listenSeg.set(v);
+        if (p.playing) {
+          heard[v] = true;
+          if (v === 'cue') say(api.met('more') ? 'Yes! That\'s the mix I need.' : 'Hear that? The ' + inst + ' is barely there in here.');
+        }
+        update();
+        if (!p.playing && !fb.textContent) fb.textContent = 'Press ▶ Play the band to hear this feed.'; // never hide the record-mix warning
+      }
       const mkRow = (store, title, cls) => PARTS.map(([id, label]) => ui.slider({ key: cls + '.' + id, label, min: -30, max: 6, step: 1, value: store[id], fmt: (v) => (v > 0 ? '+' : '') + v + ' dB', onInput: (v) => { store[id] = v; update(); } }));
       const recSliders = mkRow(rec, 'Record mix', 'rec');
       const cueSliders = mkRow(cue, 'Cue mix', 'cue');
       cueSliders.forEach((s, i) => { if (PARTS[i][0] === brief.want) s.zone([cueStart[brief.want] + 6, 6]); });
-      api.el.appendChild(h('div.its-panel',
-        h('div.row', ui.playBtn('Play the band (loops)', p, build, { onPlay: () => { heard[listen] = true; update(); } }), listenSeg),
-        h('div.its-two-mixes',
-          h('div.its-mixrow.rec', h('h3', '🔊 Record mix (main faders)'), recSliders.map((s) => s.el), resetBtn),
-          h('div.its-mixrow.cue', h('h3', '🎧 Cue mix A → ' + S.PEOPLE[brief.who].name + '\'s headphones'), cueSliders.map((s) => s.el))),
-        fb));
+
+      // ---------- stations ----------
+      let at = 'speakers';
+      const panel = h('div.its-w-panel');
+      const stBtns = {};
+      function showPanel(k) {
+        S.clear(panel);
+        if (k === 'speakers') panel.append(h('h3', '🔊 Control-room speakers'), h('p.small', 'These play the record mix: what goes on the recording, and what everyone hears later.'), h('button.btn.primary', { type: 'button', id: 'its-act-speakers', onclick: () => setListen('rec') }, '🔊 Listen to the record mix here'));
+        else if (k === 'desk') panel.append(h('h3', '🎚️ The desk: record faders'), h('p.small', 'The big faders set the record mix. Move one and the recording itself changes, not just one person\'s headphones.'), h('div.its-mixrow.rec', recSliders.map((s) => s.el), resetBtn));
+        else if (k === 'cue') panel.append(h('h3', '🎛️ Cue send A → ' + who.name + '\'s headphones'), h('p.small', 'Each channel has its own send knob for the headphone mix. Only the performer hears it; the recording never does.'), h('div.its-mixrow.cue', cueSliders.map((s) => s.el)));
+        else panel.append(h('h3', '🎧 In ' + first + '\'s headphones'), h('p.small', 'Put on a spare pair and hear exactly what the performer hears.'), h('button.btn.primary', { type: 'button', id: 'its-act-phones', onclick: () => setListen('cue') }, '🎧 Listen to ' + first + '\'s headphones'));
+      }
+      function goTo(k) {
+        at = k;
+        eng.style.transform = `translate(${HL_X[k] - 36}px, ${302 - 113}px)`;
+        eng.classList.remove('walk'); void eng.getBoundingClientRect(); eng.classList.add('walk');
+        Object.entries(stBtns).forEach(([id, b]) => b.setAttribute('aria-pressed', String(id === k)));
+        showPanel(k);
+      }
+      const LABEL = { speakers: '🔊 Speakers', desk: '🎚️ Desk', cue: '🎛️ Cue box', booth: '🎧 Booth' };
+      const stationBar = h('nav.its-w-stations.four', { 'aria-label': 'Places in the control room' },
+        HL_ST.map((k) => (stBtns[k] = h('button.btn', { type: 'button', id: 'its-st-' + k, dataset: { station: k }, onclick: () => goTo(k) }, LABEL[k]))));
+      stage.querySelectorAll('.its-w-hit').forEach((r) => r.addEventListener('click', () => goTo(r.dataset.station)));
+      stage.addEventListener('keydown', (e) => {
+        const i = HL_ST.indexOf(at);
+        if (e.key === 'ArrowLeft' && i > 0) { e.preventDefault(); goTo(HL_ST[i - 1]); }
+        else if (e.key === 'ArrowRight' && i < HL_ST.length - 1) { e.preventDefault(); goTo(HL_ST[i + 1]); }
+        else if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          if (at === 'speakers') setListen('rec'); else if (at === 'booth') setListen('cue'); else panel.querySelector('input').focus();
+        }
+      });
+
+      // ---------- Benny points at the next useful thing ----------
+      const bennyBox = h('div.its-w-benny', { 'aria-live': 'polite' });
+      const tip = () => {
+        if (!api.met('keep')) return { station: 'desk', text: 'A record fader moved. That changes the recording, not ' + first + '\'s headphones. Put it back with Reset the record mix.' };
+        if (!heard.cue) return { station: 'booth', text: 'Start the band and listen in ' + first + '\'s headphones first. Can you hear the ' + inst + '?' };
+        if (!api.met('more')) return { station: 'cue', text: 'The cue box feeds ' + first + '\'s headphones. Turn up the ' + inst + ' send there, and leave the others.' };
+        if (!api.met('switch')) return { station: heard.rec ? 'booth' : 'speakers', text: 'Now check both feeds while the band plays: the speakers, then the headphones.' };
+        return { station: null, text: 'Two mixes, both right. Wrap the session!' };
+      };
+      const benny = h('button.btn', { type: 'button', id: 'its-benny', onclick: () => {
+        const t = tip();
+        S.clear(bennyBox).appendChild(ui.say('benny', t.text));
+        Object.values(stBtns).forEach((b) => b.classList.remove('its-pulse'));
+        if (t.station) {
+          stBtns[t.station].classList.add('its-pulse');
+          pointer.setAttribute('transform', `translate(${{ speakers: 110, desk: 364, cue: 590, booth: 787 }[t.station]} 170)`);
+          pointer.setAttribute('opacity', '1');
+          setTimeout(() => pointer.setAttribute('opacity', '0'), 3500);
+        }
+      } }, '💬 Benny, what should I look at?');
+      ui.live(() => stage.classList.toggle('rolling', p.playing));
+
+      api.el.appendChild(h('div.its-world', { id: 'its-world' },
+        bubble,
+        h('div.its-w-stagewrap', stage),
+        h('div.row.its-w-controls', ui.playBtn('Play the band (loops)', p, build, { onPlay: () => { heard[listen] = true; update(); } }), benny),
+        listenSeg, stationBar, bennyBox, panel, fb));
       update();
+      goTo('speakers');
     },
   });
 

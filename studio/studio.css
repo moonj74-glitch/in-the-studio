@@ -544,3 +544,22 @@ svg .fig-eyes { transform-box: fill-box; transform-origin: center; animation: it
 .its-rr.recording .rr-recled { fill: #E5383B; }
 .its-rr.fixed .rr-rings circle { stroke: #3AD4A9; }
 .reduce-motion .its-rr *, .reduce-motion .its-rr { animation: none !important; transition: none !important; }
+
+/* Headphone Hotline: the control room with two separate mixes. */
+.its-hl .hl-tag { font-family: var(--display); font-size: 11px; fill: #FFD166; letter-spacing: 1.5px; }
+.its-hl .hl-tag.tight { letter-spacing: 0.5px; }
+.its-hl .hl-small { font-family: var(--display); font-size: 10px; fill: #B4B0DA; }
+.its-hl .hl-bar { fill: #8E8BC4; transition: height 0.15s, y 0.15s; }
+.its-hl .hl-bar.want { fill: #FFD166; }
+.its-hl .hl-fader, .its-hl .hl-knob { transition: transform 0.15s; }
+.its-hl .hl-warn { fill: #5A1F3A; }
+.its-hl.rec-changed .hl-warn { fill: #E5383B; animation: its-hotpulse 1s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.its-hl .hl-wire { fill: none; stroke: #4F4C72; stroke-width: 5; stroke-linecap: round; }
+.its-hl.rolling .hl-wire.rec { stroke: #FFB347; stroke-dasharray: 10 8; animation: its-flow 0.6s linear infinite; }
+.its-hl.rolling .hl-wire.cue { stroke: #3AD4A9; stroke-dasharray: 10 8; animation: its-flow 0.6s linear infinite; }
+.its-hl .hl-waves { fill: none; stroke: #FFB347; stroke-width: 3; stroke-linecap: round; opacity: 0; }
+.its-hl.rolling.hear-rec .hl-waves { opacity: 0.9; }
+.its-hl .hl-glow { fill: none; stroke: #3AD4A9; stroke-width: 4; opacity: 0; }
+.its-hl.rolling.hear-cue .hl-glow { opacity: 0.9; }
+.its-hl.cue-ok .hl-booth { stroke: #3AD4A9; }
+.reduce-motion .its-hl *, .reduce-motion .its-hl { animation: none !important; transition: none !important; }

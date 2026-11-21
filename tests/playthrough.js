@@ -163,9 +163,11 @@ async function newCtx(prof) {
   // ---------------------------------------------------------------- HEADPHONE HOTLINE
   await startJob(page, 'hotline');
   await clickText(page, 'Play the band');
+  await page.click('#its-st-desk');
   await setRange(page, 'rec.gtr', 3);
   log(!(await met(page, 'keep', 500)) && await page.isVisible('text=Reset the record mix'), 'Headphone Hotline: changing the record mix is flagged');
   await clickText(page, 'Reset the record mix');
+  await page.click('#its-st-cue');
   for (let i = 0; i < 9; i++) await page.click('.its-slider[data-key="cue.gtr"] button[aria-label^="Raise"]');
   await seg(page, 'Listen to:', 'cue'); await sleep(300);
   await seg(page, 'Listen to:', 'rec'); await sleep(300);

@@ -76,6 +76,7 @@ const log = (ok, msg) => { if (!ok) fails++; console.log((ok ? 'PASS ' : 'FAIL '
   log(/Junior engineer/.test(await page.textContent('#its-rank') || ''), 'Lobby shows the engineer rank');
   await page.evaluate(() => { const S = RC.studio; ['where', 'mic', 'room'].forEach((j) => S.save.finishJob(S.slice, j)); S.go('job', 'hotline'); });
   await page.locator('button', { hasText: 'Play the band' }).click();
+  await page.click('#its-st-cue');
   for (let i = 0; i < 9; i++) await page.click('.its-slider[data-key="cue.gtr"] button[aria-label^="Raise"]');
   await page.click('[role=radiogroup][aria-label="Listen to:"] [data-value="cue"]'); await page.waitForTimeout(200);
   await page.click('[role=radiogroup][aria-label="Listen to:"] [data-value="rec"]'); await page.waitForTimeout(200);

@@ -63,6 +63,13 @@ hard surface and the rings of the room are drawn from the same numbers as the so
 now loops so you hear each change while it plays. Blankets over the glass are now enough to fix the
 room, as Benny's hint always said. Before/after takes, goals and rewards are kept.
 
+**Headphone Hotline is now a walkable control room.** Walk between the speakers, the desk, the cue
+box and the booth window (tap the picture, the place buttons, or left/right arrows and Enter). The
+desk faders are the record mix and the cue-box knobs are the performer's headphone mix; both move in
+the picture, and two meters show what each mix holds. Listen at the speakers or in the booth while the
+band plays. Move a record fader and the performer says their headphones sound exactly the same, and
+a lamp on the desk warns you; turn up their send at the cue box and they hear it. Goals and rewards are kept.
+
 ## New in 0.9.0: a playable Patch Wall
 
 The first session ("I can't hear myself") and Cable Crew are now played in a studio scene instead

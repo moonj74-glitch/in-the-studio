@@ -1,6 +1,6 @@
 /* Mic Detective as a playable live room: drag the mic stand (mouse and touch), hear the artist react,
-   and see direct and room sound drawn in the picture. Room Rescue as a walkable live room (mouse,
-   keyboard, touch).  Run: node tests/live.js [OUTDIR]  (server on :8714) */
+   and see direct and room sound drawn in the picture. Room Rescue as a walkable live room and
+   Headphone Hotline as a walkable control room (mouse, keyboard, touch).  Run: node tests/live.js [OUTDIR]  (server on :8714) */
 const { chromium, devices } = require('playwright');
 const fs = require('fs');
 const os = require('os');
@@ -151,6 +151,78 @@ async function open(p, prof, variant) {
   const ovR = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   await p.screenshot({ path: path.join(OUT, 'room-rescue-phone.png'), fullPage: true });
   log(await met(p, 'fix') && /690px/.test(seatX) && ovR <= 0, 'Touch: Marcos moves to the absorber wall and the room is fixed; no sideways scrolling', `${seatX} overflow ${ovR}`);
+  await ctx.close();
+
+  // ================= Headphone Hotline: the control room with two mixes =================
+  const openHot = async (pg, prof, variant) => {
+    await pg.goto(BASE + '?profile=' + prof);
+    await pg.click('#h-create'); await pg.click('#h-go-studio');
+    await pg.evaluate((v) => { const S = RC.studio; S.save.finishJob(S.slice, 'first'); for (let i = 0; i < v; i++) S.save.finishJob(S.slice, 'hotline'); S.go('job', 'hotline'); }, variant);
+    await pg.waitForSelector('.its-hl');
+  };
+  const hl = (pg, cls) => pg.$eval('.its-hl', (s, c) => s.classList.contains(c), cls);
+  const barH = (pg, mix, ch) => pg.$eval(`.its-hl .hl-bar[data-mix="${mix}"][data-ch="${ch}"]`, (e) => Number(e.getAttribute('height')));
+  const raise = async (pg, key, n, how) => { for (let i = 0; i < n; i++) await pg[how || 'click'](`.its-slider[data-key="${key}"] button[aria-label^="Raise"]`); };
+  const setR = (pg, key, v) => pg.$eval(`.its-slider[data-key="${key}"] input[type=range]`, (el, val) => { el.value = val; el.dispatchEvent(new Event('input', { bubbles: true })); }, v);
+
+  // ---------------- Mouse: click places in the picture (Juniper wants more guitar) ----------------
+  ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+  await openHot(p, 'HM' + Date.now().toString(36), 0);
+  log(/more guitar/.test(await bub(p)) && /JUNIPER'S HEADPHONES/.test(await p.textContent('.its-hl')), 'Hotline opens in the control room: Juniper asks for more guitar; the booth meter is labelled with her headphones');
+  await p.locator('button', { hasText: 'Play the band' }).first().click(); await sleep(200);
+  await p.click('.its-w-hit[data-station="booth"]'); await p.click('#its-act-phones'); await sleep(200);
+  log(await hl(p, 'hear-cue') && await hl(p, 'rolling') && /barely there/.test(await bub(p)), 'Clicking the booth and listening: you hear her headphones, and she says the guitar is barely there', await bub(p));
+  const cueG0 = await barH(p, 'cue', 'gtr'); const recG0 = await barH(p, 'rec', 'gtr');
+  await p.click('.its-w-hit[data-station="desk"]'); await setR(p, 'rec.gtr', 3); await sleep(200);
+  log(await hl(p, 'rec-changed') && !(await met(p, 'keep', 500)) && /exactly the same/.test(await bub(p)) && (await barH(p, 'rec', 'gtr')) > recG0 && (await barH(p, 'cue', 'gtr')) === cueG0,
+    'Moving a record fader: the desk lamp warns, the record meter moves, her headphone meter does not, and she hears no change', await bub(p));
+  await p.locator('button', { hasText: 'Reset the record mix' }).click();
+  const fader = await p.$eval('.its-hl .hl-fader[data-ch="gtr"]', (e) => e.getAttribute('transform'));
+  log(!(await hl(p, 'rec-changed')) && await met(p, 'keep'), 'Reset the record mix puts the fader back', fader);
+  const knob0 = await p.$eval('.its-hl .hl-knob[data-ch="gtr"]', (e) => e.getAttribute('transform'));
+  await p.click('.its-w-hit[data-station="cue"]'); await raise(p, 'cue.gtr', 9); await sleep(200);
+  const knob1 = await p.$eval('.its-hl .hl-knob[data-ch="gtr"]', (e) => e.getAttribute('transform'));
+  log(await met(p, 'more') && /There it is/.test(await bub(p)) && knob1 !== knob0 && (await barH(p, 'cue', 'gtr')) > cueG0 && (await barH(p, 'rec', 'gtr')) === recG0 && await hl(p, 'cue-ok'),
+    'Turning up the guitar send at the cue box: the knob turns, only her headphone meter rises, and she hears it', await bub(p));
+  await p.click('.its-w-hit[data-station="speakers"]'); await p.click('#its-act-speakers'); await sleep(200);
+  await p.click('.its-w-hit[data-station="booth"]'); await p.click('#its-act-phones'); await sleep(200);
+  log(await met(p, 'switch') && /mix I need/.test(await bub(p)), 'Listening at the speakers and then in the booth checks both feeds (switch met)', await bub(p));
+  await p.click('#its-benny');
+  log(/Wrap the session/.test(await p.textContent('.its-w-benny')), 'Benny says both mixes are right');
+  await p.locator('.its-world').screenshot({ path: path.join(OUT, 'hotline-desktop.png') });
+  await ctx.close();
+
+  // ---------------- Keyboard only (replay: Kit wants more bass) ----------------
+  ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+  await openHot(p, 'HK' + Date.now().toString(36), 1);
+  const kit = /more bass/i.test(await bub(p)) && /KIT'S HEADPHONES/.test(await p.textContent('.its-hl'));
+  await p.focus('.its-hl'); await p.keyboard.press('Enter'); await sleep(100);
+  const hint = /Press ▶ Play the band/.test(await p.textContent('.its-world .its-feedback'));
+  await p.locator('button', { hasText: 'Play the band' }).first().focus(); await p.keyboard.press('Enter'); await sleep(200);
+  await p.focus('.its-hl'); await p.keyboard.press('ArrowRight'); await p.keyboard.press('ArrowRight'); await p.keyboard.press('Enter');
+  const inSlider = await p.evaluate(() => document.activeElement && document.activeElement.type === 'range' && Boolean(document.activeElement.closest('.its-mixrow.cue')));
+  await p.focus('.its-slider[data-key="cue.bass"] input[type=range]');
+  for (let i = 0; i < 9; i++) await p.keyboard.press('ArrowRight');
+  await sleep(200);
+  await p.focus('.its-hl'); await p.keyboard.press('ArrowRight'); await p.keyboard.press('Enter'); await sleep(200);
+  log(kit && hint && inSlider && await met(p, 'more') && await met(p, 'keep') && await met(p, 'switch'), 'Keyboard only: Kit\'s replay; arrows walk, Enter listens or picks up the cue knobs, arrow keys raise the bass send', `kit ${kit} hint ${hint} slider ${inSlider}`);
+  await ctx.close();
+
+  // ---------------- Touch (iPhone 12 emulation) ----------------
+  ctx = await b.newContext(devices['iPhone 12']);
+  p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+  await openHot(p, 'HT' + Date.now().toString(36), 0);
+  await p.locator('button', { hasText: 'Play the band' }).first().tap();
+  await p.tap('#its-st-cue'); await raise(p, 'cue.gtr', 1, 'tap');
+  log(/cue knobs change nothing out here/.test(await p.textContent('.its-world .its-feedback')), 'Touch: turning a cue knob while listening on the speakers explains why nothing changes out here');
+  await raise(p, 'cue.gtr', 8, 'tap');
+  await p.tap('#its-st-booth'); await p.tap('#its-act-phones');
+  await p.tap('#its-st-speakers'); await p.tap('#its-act-speakers'); await sleep(200);
+  const ovH = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await p.screenshot({ path: path.join(OUT, 'hotline-phone.png'), fullPage: true });
+  log(await met(p, 'more') && await met(p, 'keep') && await met(p, 'switch') && ovH <= 0, 'Touch: the whole job by taps; no sideways scrolling', `overflow ${ovH}`);
   await b.close();
 
   log(errs.length === 0, 'No page errors' + (errs.length ? ': ' + errs.join('; ') : ''));
