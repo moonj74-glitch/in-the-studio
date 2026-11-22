@@ -702,3 +702,49 @@ svg .fig-eyes { transform-box: fill-box; transform-origin: center; animation: it
 .its-fl .fl-ktxt { fill: #121129; stroke: none; font-size: 11px; }
 .its-fl:focus-visible { outline: 3px solid #FFD166; outline-offset: 2px; }
 .reduce-motion .its-fl *, .reduce-motion .its-fl { animation: none !important; transition: none !important; }
+
+/* The Session Finale: the whole session in one picture */
+.its-w-stations.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.its-w-stations .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+@media (max-width: 640px) { .its-w-stations.five .btn { font-size: 0.75rem; padding: 6px 2px; } }
+.its-fn > rect:not(.its-w-hit), .its-fn > path, .its-fn > text, .its-fn .fn-cord, .its-fn .fn-discs, .its-fn .fn-fader { pointer-events: none; }
+.its-fn .fn-tag { font-family: var(--display); font-size: 12px; fill: #E4E2F7; letter-spacing: 1px; }
+.its-fn .fn-small, .its-fn .fn-dist, .its-fn .fn-actxt, .its-fn .fn-libtxt, .its-fn .fn-cnt { font-family: var(--display); font-size: 10px; fill: #B4B0DA; }
+.its-fn .fn-dist { font-size: 12px; fill: #FFD166; }
+.its-fn .fn-step { font-family: var(--display); font-size: 13px; fill: #8E8BC4; letter-spacing: 1px; }
+.its-fn .fn-step.done { fill: #3AD4A9; }
+.its-fn .fn-step.here { fill: #FFD166; text-decoration: underline; }
+.its-fn .fn-arrow { font-size: 13px; fill: #4F4C72; }
+.its-fn .fn-ac { cursor: pointer; }
+.its-fn .fn-hum { fill: none; stroke: #FF8A5B; stroke-width: 3; stroke-linecap: round; opacity: 0; }
+.its-fn.ac-on .fn-hum { opacity: 0.9; stroke-dasharray: 6 5; animation: its-flow 0.5s linear infinite; }
+.its-fn.ac-on .fn-actxt { fill: #FF8A5B; }
+.its-fn .fn-stand { cursor: ew-resize; }
+.its-fn .fn-mic { cursor: pointer; }
+.its-fn .fn-cable { fill: none; stroke: #4F4C72; stroke-width: 4; stroke-linecap: round; }
+.its-fn .fn-cable.on { stroke: #3AD4A9; }
+.its-fn.rolling .fn-cable.on { stroke-dasharray: 10 8; animation: its-flow 0.6s linear infinite; }
+.its-fn .fn-jack { fill: #3A3764; stroke: #B4B0DA; stroke-width: 2; }
+.its-fn .fn-cord path { fill: none; stroke: transparent; stroke-width: 4; stroke-linecap: round; }
+.its-fn .fn-cord.on path { stroke: #3AD4A9; } .its-fn .fn-cord.on .fn-jack { fill: #3AD4A9; }
+.its-fn .fn-cord.bad path { stroke: #FF8A5B; stroke-dasharray: 5 4; }
+.its-fn .fn-rec { fill: #4A2A2A; }
+.its-fn.recording .fn-rec { fill: #FF4D4D; animation: its-fn-blink 0.8s steps(2) infinite; }
+@keyframes its-fn-blink { 50% { opacity: 0.3; } }
+.its-fn .fn-cnt { fill: #FFD166; font-size: 12px; }
+.its-fn .fn-wave { stroke: #6FA8FF; stroke-width: 1.4; }
+.its-fn .fn-humz { fill: none; stroke: #FF8A5B; stroke-width: 1.5; opacity: 0.85; }
+.its-fn .fn-takelab { font-family: var(--display); font-size: 11px; fill: #E4E2F7; }
+.its-fn .fn-fader { fill: #DADCEB; stroke: #1B1838; stroke-width: 2; }
+.its-fn .fn-fader.vox { fill: #FFD166; }
+.its-fn .fn-space { fill: #6FA8FF; opacity: 0; transition: opacity 0.3s; }
+.its-fn.space .fn-space { opacity: 0.85; }
+.its-fn .fn-vinyl circle { fill: #121129; stroke: #4F4C72; stroke-width: 2; }
+.its-fn .fn-vinyl .fn-groove { fill: none; stroke: #3A3764; }
+.its-fn .fn-vinyl .fn-label { fill: #B98CFF; stroke: none; }
+.its-fn .fn-disc.gold .fn-vinyl circle:first-child { stroke: #FFD166; stroke-width: 3; }
+.its-fn .fn-disc.gold .fn-label { fill: #FFD166; }
+.its-fn .fn-disc.spin .fn-vinyl { animation: its-spin 1.6s linear infinite; transform-box: fill-box; transform-origin: center; }
+.its-fn:focus-visible { outline: 3px solid #FFD166; outline-offset: 2px; }
+.reduce-motion .its-fn *, .reduce-motion .its-fn { animation: none !important; }
+.its-w-panel.its-finale .its-fstep { border-top: 0; margin-top: 0; padding-top: 0; }

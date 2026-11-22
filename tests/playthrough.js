@@ -279,6 +279,7 @@ async function newCtx(prof) {
   await page.click('#its-fin-playmix'); await sleep(500);
   await setRange(page, 'vox.gain', 2); await setRange(page, 'vox.rev', 0.25); await setRange(page, 'gtr.pan', -0.4);
   log(await met(page, 'mix'), 'Finale: mix meets the request', (await page.textContent('.its-finale .its-explain')).replace(/\s+/g, ' ').slice(0, 160));
+  await page.click('#its-st-lib');
   await page.fill('#its-fin-title', 'Mara Vale — Lantern Street (Ada mix)');
   await page.click('#its-fin-save');
   log(await met(page, 'save'), 'Finale: saved to the library', await page.textContent('.its-fstep[data-step="5"] .its-feedback'));

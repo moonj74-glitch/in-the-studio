@@ -698,6 +698,94 @@ async function open(p, prof, variant) {
   log(trt >= 1 && fy1 === fy0 && ovF <= 0, 'Touch: a finger pushes the throttle without scrolling the page; Play by tap; no sideways scrolling', `rate ${trt} scroll ${fy0}->${fy1} overflow ${ovF}`);
   await ctx.close();
 
+  // ================= The Session Finale: room → patch → take → mix → library in one picture =================
+  const openFN = async (pg, prof) => {
+    await pg.goto(BASE + '?profile=' + prof);
+    await pg.click('#h-create'); await pg.click('#h-go-studio');
+    await pg.evaluate(() => { const S = RC.studio; S.save.finishJob(S.slice, 'first'); S.go('job', 'finale'); });
+    await pg.waitForSelector('.its-fn');
+    await pg.$eval('.its-fn', (el) => el.scrollIntoView({ block: 'center' }));
+  };
+  const fnAt = async (pg, x, y) => { const s = await (await pg.$('.its-fn')).boundingBox(); return [s.x + s.width * x / 900, s.y + s.height * y / 330]; };
+  const fnHere = (pg) => pg.$eval('.its-w-stations [aria-pressed="true"]', (e) => e.dataset.station);
+  const fnSet = (pg, k, v) => pg.$eval(`.its-slider[data-key="${k}"] input[type=range]`, (e, v) => { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); }, v);
+  const fnWalk = (pg, st) => pg.waitForFunction((s) => { const b = document.querySelector('.its-w-stations [aria-pressed="true"]'); return b && b.dataset.station === s; }, st, { timeout: 5000 }).then(() => true, () => false);
+
+  // ---------------- Mouse ----------------
+  ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+  await openFN(p, 'NM' + Date.now().toString(36));
+  const locked0 = await p.$$eval('.its-w-stations .btn', (bs) => bs.map((x) => x.disabled).join(''));
+  log(/my single/.test(await bub(p)) && locked0 === 'falsetruetruetruetrue' && await fnHere(p) === 'room', 'Session Finale opens in the live room; patch, take, mix and library are locked until each step before is done', locked0);
+  const [hx, hy] = await fnAt(p, 698, 280); await p.mouse.click(hx, hy);
+  log(/One step at a time/.test(await p.textContent('.its-w-benny')) && await fnHere(p) === 'room', 'Tapping the desk too early: Benny says one step at a time');
+  // drag the stand from 1 m in to 0.25 m (70 + 60 = 130 in the picture)
+  { const [sx, sy] = await center(p, '.fn-stand rect'); const [tx] = await fnAt(p, 130, 0); await p.mouse.move(sx, sy); await p.mouse.down(); await p.mouse.move(tx, sy, { steps: 10 }); await p.mouse.up(); await sleep(150); }
+  const dist = await p.$eval('[role=radiogroup][aria-label="Mic distance"] [aria-checked="true"]', (e) => e.dataset.value);
+  await p.click('.fn-mic'); await p.click('.fn-mic');
+  const ang = await p.$eval('[role=radiogroup][aria-label="Mic faces"] [aria-checked="true"]', (e) => e.dataset.value);
+  await p.click('.fn-ac');
+  const prepLine = /clear, close and quiet/.test(await bub(p));
+  log(dist === '0.25' && ang === '0' && prepLine && await met(p, 'prep') && await fnWalk(p, 'patch'), 'Dragging the stand in, tapping the mic round to face her and tapping the A/C off prepares the room; Mara hears it and the engineer walks to the patch bay', `dist ${dist} angle ${ang}`);
+  for (const [o, i] of [['mic', 'pre1in'], ['pre1', 'rec1'], ['cueA', 'hp']]) { await p.click(`[data-jack="${o}"]`); await p.click(`[data-jack="${i}"]`); }
+  const cords = await p.$$eval('.its-fn .fn-cord.on', (c) => c.length);
+  log(await met(p, 'patch') && cords === 3 && /headphones/.test(await bub(p)) && await fnWalk(p, 'take'), 'Patching lights the three cords in the picture; Mara hears herself; on to the recorder', `cords ${cords}`);
+  await p.click('#its-benny');
+  const pointed = await p.$eval('.its-fn .its-w-point', (e) => e.getAttribute('opacity') === '1' && /translate\(538/.test(e.getAttribute('transform')));
+  await p.click('#its-fin-capture');
+  const recOn = await p.$eval('.its-fn', (e) => e.classList.contains('recording'));
+  const tookIt = await met(p, 'take', 30000);
+  const lab = await p.textContent('.its-fn .fn-takelab'); const wave = await p.$eval('.its-fn .fn-wave', (e) => (e.getAttribute('d') || '').length);
+  log(pointed && recOn && tookIt && /CLEAN/.test(lab) && wave > 100 && await fnWalk(p, 'mix'), 'Benny points at the recorder; recording blinks REC; the clean take shows its waveform; on to the desk', `point ${pointed} rec ${recOn} label ${lab}`);
+  await p.click('#its-fin-playmix'); await sleep(300);
+  await fnSet(p, 'vox.gain', 2); await fnSet(p, 'vox.rev', 0.25); await fnSet(p, 'gtr.pan', -0.4);
+  const voxY = await p.$eval('.its-fn .fn-fader[data-ch="vox"]', (e) => e.getAttribute('transform'));
+  const mixed = await met(p, 'mix'); const saveIt = /Save it/.test(await bub(p));
+  const stay = await fnHere(p); const libPulse = await p.$eval('#its-st-lib', (e) => !e.disabled && e.classList.contains('its-pulse'));
+  log(mixed && saveIt && stay === 'mix' && libPulse && /translate\(0 1/.test(voxY) && await p.$eval('.its-fn', (e) => e.classList.contains('space')), 'Mixing moves the faders in the picture and adds the space cloud; Mara says save it; the library glows but the desk stays put', `stay ${stay} pulse ${libPulse} vox ${voxY}`);
+  await p.click('#its-st-lib'); await p.click('#its-fin-save'); await met(p, 'save');
+  const disc = await p.$$eval('.its-fn .fn-disc.gold', (d) => d.length);
+  await p.click('.its-lib-mini button.listen'); await sleep(400);
+  const spin = await p.$$eval('.its-fn .fn-disc.spin', (d) => d.length);
+  await p.click('#its-benny');
+  log(disc === 1 && spin === 1 && await met(p, 'library') && /my single/.test(await bub(p)) && /Wrap it up/.test(await p.textContent('.its-w-benny')) && await p.$$eval('.its-fn .fn-step.done', (s) => s.length) === 5, 'Saving puts a gold record on the shelf; playing it spins the record; all five steps are green and Benny says wrap', `disc ${disc} spin ${spin}`);
+  await p.locator('.its-world').screenshot({ path: path.join(OUT, 'finale-desktop.png') });
+  await ctx.close();
+
+  // ---------------- Keyboard only ----------------
+  ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+  await openFN(p, 'NK' + Date.now().toString(36));
+  await p.focus('.its-fn'); await p.keyboard.press('ArrowRight');
+  const stuck = await fnHere(p) === 'room' && /One step at a time/.test(await p.textContent('.its-w-benny'));
+  await p.keyboard.press('Enter');
+  const inPanel = await p.evaluate(() => Boolean(document.activeElement.closest('.its-fstep[data-step="1"]')));
+  await p.focus('[role=radiogroup][aria-label="Mic distance"] [aria-checked="true"]'); await p.keyboard.press('ArrowLeft'); await p.keyboard.press('ArrowLeft');
+  await p.focus('[role=radiogroup][aria-label="Mic faces"] [aria-checked="true"]'); await p.keyboard.press('ArrowLeft'); await p.keyboard.press('ArrowLeft');
+  await p.focus('[role=radiogroup][aria-label="Air conditioner"] [aria-checked="true"]'); await p.keyboard.press('ArrowRight');
+  const standAt = await p.$eval('.its-fn .fn-stand', (e) => e.getAttribute('transform'));
+  const walked = await met(p, 'prep') && await fnWalk(p, 'patch');
+  await p.focus('.its-fn'); await p.keyboard.press('ArrowLeft'); const back = await fnHere(p); await p.keyboard.press('ArrowRight');
+  log(stuck && inPanel && /translate\(130/.test(standAt) && walked && back === 'room' && await fnHere(p) === 'patch', 'Keyboard only: arrows walk the stations (locked ones stay locked), Enter picks up the controls, the stand follows the distance buttons', `stuck ${stuck} panel ${inPanel} stand ${standAt} back ${back}`);
+  await ctx.close();
+
+  // ---------------- Touch (iPhone 12 emulation) ----------------
+  ctx = await b.newContext(devices['iPhone 12']);
+  p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+  await openFN(p, 'NT' + Date.now().toString(36));
+  const cdp7 = await ctx.newCDPSession(p);
+  const touch7 = (type, x, y) => cdp7.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  const [nsx, nsy] = await center(p, '.fn-stand rect'); const [ntx] = await fnAt(p, 160, 0);
+  const ny0 = await p.evaluate(() => scrollY);
+  await touch7('touchStart', nsx, nsy + 10); for (let i = 1; i <= 10; i++) await touch7('touchMove', nsx + (ntx - nsx) * i / 10, nsy + 10); await touch7('touchEnd'); await sleep(200);
+  const tdist = await p.$eval('[role=radiogroup][aria-label="Mic distance"] [aria-checked="true"]', (e) => e.dataset.value); const ny1 = await p.evaluate(() => scrollY);
+  await p.tap('.fn-ac'); await sleep(150);
+  const acOff = await p.$eval('[role=radiogroup][aria-label="Air conditioner"] [aria-checked="true"]', (e) => e.dataset.value);
+  const ovN = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await p.screenshot({ path: path.join(OUT, 'finale-phone.png'), fullPage: true });
+  log(tdist === '0.5' && ny1 === ny0 && acOff === 'false' && ovN <= 0, 'Touch: a finger slides the mic stand without scrolling the page; a tap switches the A/C off; no sideways scrolling', `dist ${tdist} scroll ${ny0}->${ny1} ac ${acOff} overflow ${ovN}`);
+  await ctx.close();
+
   await b.close();
 
   log(errs.length === 0, 'No page errors' + (errs.length ? ': ' + errs.join('; ') : ''));

@@ -112,6 +112,14 @@ plays. With the flanger off, the plane flies flat. Nell (on replays: underwater 
 voice) says when it sounds like waves, a jet or a robot. The sliders follow the picture, the keyboard
 works on it (arrows, Page Up/Down, + and −), and goals and rewards are kept.
 
+**The Session Finale is now the whole session in one picture:** live room, patch bay, recorder, mix
+desk and library, with five stations that unlock in order. In the live room, drag the mic stand closer,
+tap the mic to turn it toward Mara and tap the air conditioner off. Patch cords light up in the bay,
+the recorder blinks REC through the count-in and shows the take's waveform (with a hum line if the A/C
+was on), the desk faders follow your mix, and a saved mix becomes a record on the library shelf that
+spins when you play it. The engineer walks on to the next station the first time each step is done,
+but stays at the desk while you mix. Mara reacts the whole way, and Benny points at the next station.
+
 All scene pictures now ignore right-clicks and leave Ctrl, Alt and ⌘ shortcuts to the browser.
 
 ## New in 0.9.0: a playable Patch Wall
