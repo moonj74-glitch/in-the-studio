@@ -84,6 +84,13 @@ Below, the comp lane shows which take each line comes from; tap a slot to switch
 show where each line comes from. Checking the originals puts a lock on both takes. The desk buttons,
 keyboard and screen reader route all still work. Goals and rewards are kept.
 
+**Reverb Rooms is now the space you build.** Drag the far wall out and the room grows from a small
+booth to a hall to a cathedral (that's decay). Walk the singer away from the wall for pre-delay, move
+your chair back for more of the room in the mix, and tap wood, plaster or stone walls for the tone.
+Press Play and rings leave the singer; after the voice stops they keep fading, so you can see the tail.
+Dry turns them short and orange. The sliders move with the picture, the keyboard works on the picture
+(arrows, Page Up/Down, T), and goals and rewards are kept.
+
 ## New in 0.9.0: a playable Patch Wall
 
 The first session ("I can't hear myself") and Cable Crew are now played in a studio scene instead

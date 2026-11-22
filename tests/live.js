@@ -397,6 +397,92 @@ async function open(p, prof, variant) {
   const ovT = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   await p.screenshot({ path: path.join(OUT, 'taketwo-phone.png'), fullPage: true });
   log(await met(p, 'audition') && await met(p, 'comp') && await met(p, 'kept') && ovT <= 0, 'Touch: the whole job by taps on the screen and buttons; no sideways scrolling', `overflow ${ovT}`);
+  // ================= Reverb Rooms: the space you are building =================
+  const openRV = async (pg, prof, variant) => {
+    await pg.goto(BASE + '?profile=' + prof);
+    await pg.click('#h-create'); await pg.click('#h-go-studio');
+    await pg.evaluate((v) => { const S = RC.studio; S.save.finishJob(S.slice, 'first'); for (let i = 0; i < v; i++) S.save.finishJob(S.slice, 'reverb'); S.go('job', 'reverb'); }, variant);
+    await pg.waitForSelector('.its-rv');
+    await pg.$eval('.its-rv', (el) => el.scrollIntoView({ block: 'center' }));
+  };
+  const rvAt = async (pg, x, y) => { const s = await (await pg.$('.its-rv')).boundingBox(); return [s.x + s.width * x / 900, s.y + s.height * y / 340]; };
+  const rvKind = (pg) => pg.textContent('.its-rv .rv-kind');
+  const rvWall = (pg) => pg.$eval('.its-rv .rv-shape', (e) => e.getAttribute('class'));
+  const rvDrag = async (pg, sel, sx) => { await pg.$eval('.its-rv', (el) => el.scrollIntoView({ block: 'center' })); const [x, y] = await center(pg, sel); const [tx] = await rvAt(pg, sx, 0); await pg.mouse.move(x, y); await pg.mouse.down(); await pg.mouse.move(tx, y, { steps: 10 }); await pg.mouse.up(); await sleep(150); };
+  const rvBrief = (pg, v) => pg.click(`[role=radiogroup][aria-label="Working on:"] [data-value="${v}"]`);
+
+  // ---------------- Mouse ----------------
+  ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+  await openRV(p, 'RM' + Date.now().toString(36), 0);
+  log(/small booth · 1\.2 s/.test(await rvKind(p)) && /plaster/.test(await rvWall(p)) && /two spaces/.test(await bub(p)), 'Reverb Rooms opens on a small plaster booth with the singer and your chair; Juniper asks for two spaces');
+  await rvDrag(p, '.rv-wallgrip rect', 643);
+  const dk = await val(p, 'decay');
+  log(dk >= 3.8 && dk <= 4.2 && /cathedral/.test(await rvKind(p)) && /cathedral/.test(await bub(p)), 'Dragging the far wall out sets the decay; the room becomes a cathedral and Juniper hears it', `decay ${dk}`);
+  await p.click('.its-rv .rv-mat.stone');
+  log(await val(p, 'damp') === 0.15 && /stone/.test(await rvWall(p)) && /Stone walls/.test(await bub(p)), 'Clicking the stone walls sets the tone to bright');
+  await p.click('.its-w-controls button:first-child');
+  const rolling = await p.waitForSelector('.its-rv.rolling', { timeout: 4000 }).then(() => true, () => false);
+  const rings = await p.waitForFunction(() => document.querySelectorAll('.its-rv .rv-rings circle').length > 0, null, { timeout: 4000 }).then(() => true, () => false);
+  await p.click('[role=radiogroup][aria-label="Hear:"] [data-value="true"]'); await sleep(150);
+  const dryPic = await p.$eval('.its-rv', (e) => e.classList.contains('dry'));
+  await p.click('[role=radiogroup][aria-label="Hear:"] [data-value="false"]');
+  const tail = await met(p, 'tail', 12000);
+  const tailRings = await p.$$eval('.its-rv .rv-rings circle', (c) => c.length);
+  log(rolling && rings && dryPic && await met(p, 'dry') && tail && tailRings > 0, 'Playing: rings leave the singer; Dry turns them orange and short; after the voice stops the rings keep fading (the tail)', `roll ${rolling} rings ${rings} dry ${dryPic} tailRings ${tailRings}`);
+  await rvBrief(p, 'hall'); await p.click('#its-rev-send');
+  log(await met(p, 'hall') && /that's it/.test(await bub(p)), 'Brief 2: the stone cathedral with the chair halfway back is a huge hall; sending it is met');
+  await rvBrief(p, 'intimate');
+  await rvDrag(p, '.rv-wallgrip rect', 273);
+  const chx = await p.$eval('.its-rv .rv-singer', (e) => Number(e.getAttribute('transform').match(/translate\(([\d.]+)/)[1]));
+  await rvDrag(p, '.rv-chair circle', chx + 46 + 0.2 * (273.4 - 40 - chx - 46));
+  const im = [await val(p, 'decay'), await val(p, 'mix')];
+  await p.click('#its-rev-send'); await p.click('#its-benny');
+  log(im[0] <= 0.9 && im[1] >= 0.05 && im[1] <= 0.3 && await met(p, 'intimate') && /small booth/.test(await rvKind(p)) && /Wrap the session/.test(await p.textContent('.its-w-benny')), 'Brief 1: a small booth with the chair close is intimate; Benny says wrap', `decay ${im[0]} mix ${im[1]}`);
+  const sgx = await p.$eval('.its-rv .rv-singer', (e) => Number(e.getAttribute('transform').match(/translate\(([\d.]+)/)[1]));
+  await rvDrag(p, '.rv-singer .fig-body, .rv-singer g', sgx + 30);
+  const pd = await val(p, 'predelay');
+  log(pd >= 0.06 && pd <= 0.13, 'In a small booth, walking the singer a little gives a little pre-delay (no jump to the end)', `predelay ${pd}`);
+  await p.locator('.its-world').screenshot({ path: path.join(OUT, 'reverb-desktop.png') });
+  await ctx.close();
+
+  // ---------------- Keyboard only (replay: Marcos's booth and cathedral) ----------------
+  ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+  await openRV(p, 'RK' + Date.now().toString(36), 1);
+  const marcos = /wooden booth/.test(await bub(p));
+  await p.focus('.its-rv');
+  await p.keyboard.press('t'); await p.keyboard.press('t');
+  const woodK = /wood/.test(await rvWall(p));
+  await p.focus('#its-rev-send'); await p.keyboard.press('Enter');
+  const boothK = await met(p, 'booth');
+  await p.focus('[role=radiogroup][aria-label="Working on:"] [aria-checked="true"]'); await p.keyboard.press('ArrowRight'); await sleep(100);
+  await p.focus('.its-rv');
+  for (let i = 0; i < 30; i++) await p.keyboard.press('ArrowRight');
+  for (let i = 0; i < 8; i++) await p.keyboard.press('PageUp');
+  await p.keyboard.press('t'); await p.keyboard.press('t'); await p.keyboard.press('ArrowUp');
+  const kv2 = [await val(p, 'decay'), await val(p, 'predelay'), await val(p, 'damp'), await val(p, 'mix')].join(' ');
+  await p.focus('#its-rev-send'); await p.keyboard.press('Enter');
+  log(marcos && woodK && boothK && await met(p, 'cathedral'), 'Keyboard only: Marcos\'s replay; T changes the walls, arrows size the room and move the chair, Page Up adds pre-delay', `wood ${woodK} booth ${boothK} values ${kv2}`);
+  await ctx.close();
+
+  // ---------------- Touch (iPhone 12 emulation) ----------------
+  ctx = await b.newContext(devices['iPhone 12']);
+  p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+  await openRV(p, 'RT' + Date.now().toString(36), 0);
+  const cdp3 = await ctx.newCDPSession(p);
+  const touch3 = (type, x, y) => cdp3.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  const [wgx, wgy] = await center(p, '.rv-wallgrip rect'); const [wtx] = await rvAt(p, 643, 0);
+  const ry0 = await p.evaluate(() => scrollY);
+  await touch3('touchStart', wgx, wgy); for (let i = 1; i <= 10; i++) await touch3('touchMove', wgx + (wtx - wgx) * i / 10, wgy); await touch3('touchEnd'); await sleep(200);
+  const tdk = await val(p, 'decay'); const ry1 = await p.evaluate(() => scrollY);
+  await p.tap('.its-rv .rv-mat.stone'); await sleep(100);
+  const tst = await val(p, 'damp');
+  const ovRv = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await p.screenshot({ path: path.join(OUT, 'reverb-phone.png'), fullPage: true });
+  log(tdk >= 3.5 && ry1 === ry0 && tst === 0.15 && ovRv <= 0, 'Touch: a finger drags the far wall without scrolling the page; tapping stone sets the tone; no sideways scrolling', `decay ${tdk} scroll ${ry0}->${ry1} damp ${tst} overflow ${ovRv}`);
+  await ctx.close();
+
   await b.close();
 
   log(errs.length === 0, 'No page errors' + (errs.length ? ': ' + errs.join('; ') : ''));

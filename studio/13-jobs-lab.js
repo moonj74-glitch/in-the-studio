@@ -41,7 +41,7 @@
   S.reverbRareOk = (p) => p.decay >= 5 && p.predelay >= 0.08;
 
   S.defineJob({
-    id: 'reverb', room: 'lab', artist: 'juniper', title: 'Reverb Rooms', variants: 2,
+    id: 'reverb', room: 'lab', artist: 'juniper', title: 'Reverb Rooms', variants: 2, scene: true,
     request: REV_SETS[0].request,
     requestFor: (v) => REV_SETS[v % 2].request,
     artistFor: (v) => REV_SETS[v % 2].who,
@@ -69,7 +69,7 @@
         const s = A.src(ctx, SET.src.key, SET.src.fn, t0);
         const r = A.fx.reverb(ctx, Object.assign({}, st, { dryOff: false, bypass: st.bypass }));
         s.connect(r.input);
-        const g = { out: r.out, sources: [s], dur: s.buffer.duration, tail: 0.2, sourceEnd: SRC_END, set: r.set };
+        const g = { out: r.out, sources: [s], dur: s.buffer.duration, tail: 0.2, sourceEnd: SRC_END, set: r.set, t0 };
         if (ctx === A.ctx) g.tap = A.tap(r.out);
         return g;
       };
@@ -78,14 +78,14 @@
       const fb = h('p.its-feedback', { 'aria-live': 'polite' });
       function drawTail() {
         // Voice (orange) until it stops, then the reverb's 60 dB fade (blue) after the pre-delay.
-        const W = 300; const H = 80; const max = 8;
+        const W = 300; const H = 80; const max = 9;
         const x = (t) => (t / max * W).toFixed(1);
         const pts = [];
         for (let i = 0; i <= 60; i++) { const t = i / 60 * st.decay; pts.push(x(SRC_END + st.predelay + t) + ',' + (5 + (t / st.decay) * (H - 10)).toFixed(1)); }
         graph.innerHTML = '';
         graph.appendChild(svg(`<svg viewBox="0 0 ${W} ${H + 14}" role="img" aria-label="The ${SET.src.noun} plays for ${SRC_END.toFixed(1)} seconds, then a ${st.decay.toFixed(1)} second reverb tail"><rect x="0" y="5" width="${x(SRC_END)}" height="${H - 10}" class="src"/><polyline points="${x(SRC_END)},5 ${pts.join(' ')}" class="tail" style="opacity:${(0.3 + st.mix * 0.7).toFixed(2)}"/><line x1="0" y1="${H - 5}" x2="${W}" y2="${H - 5}" class="axis"/><text x="${W - 2}" y="${H + 10}" text-anchor="end">${max} s</text><text x="2" y="${H + 10}">${SET.src.noun} stops at ${SRC_END.toFixed(1)} s · tail fades 60 dB by ${(SRC_END + st.predelay + st.decay).toFixed(1)} s</text></svg>`));
       }
-      const set = (k) => (v) => { st[k] = v; if (p.graph && p.graph.set) p.graph.set({ [k]: v }); drawTail(); };
+      const set = (k) => (v) => { st[k] = v; if (p.graph && p.graph.set) p.graph.set({ [k]: v }); drawTail(); drawRoom(); react(); };
       const sl = {
         decay: ui.slider({ key: 'decay', label: 'Decay (room size)', min: 0.2, max: 6, step: 0.1, value: st.decay, fmt: (v) => v.toFixed(1) + ' s', onInput: set('decay') }),
         predelay: ui.slider({ key: 'predelay', label: 'Pre-delay', min: 0, max: 0.15, step: 0.005, value: st.predelay, fmt: (v) => Math.round(v * 1000) + ' ms', onInput: set('predelay') }),
@@ -97,7 +97,7 @@
       const briefSeg = ui.seg('Working on:', Object.entries(BR).map(([k, v]) => ({ value: k, label: v.label })), brief, (v) => { brief = v; briefText.replaceChildren(S.rich(BR[v].text)); zones(); });
       briefText.appendChild(S.rich(BR[brief].text));
       const drySeg = ui.seg('Hear:', [{ value: false, label: 'With reverb' }, { value: true, label: 'Dry (no reverb)' }], false, (v) => {
-        st.bypass = v; if (p.graph && p.graph.set) p.graph.set({ bypass: v });
+        st.bypass = v; if (p.graph && p.graph.set) p.graph.set({ bypass: v }); drawRoom();
         if (p.playing) { heardDry[v ? 'dry' : 'wet'] = true; if (heardDry.dry && heardDry.wet) api.goal('dry'); }
       });
       const playBtn = ui.playBtn('Play the phrase', p, build, {
@@ -111,17 +111,161 @@
       const send = () => {
         const b = BR[brief];
         const name = S.PEOPLE[SET.who].name.split(' ')[0];
+        say(b.ok(st) ? "Yes, that's it. That's the room." : 'Not quite. ' + b.miss(st));
         if (b.ok(st)) { api.goal(brief); api.data[brief] = Object.assign({}, st); fb.textContent = '✓ ' + name + ': “Yes — that\'s it.” (' + b.label.replace(/^Brief \d · /, '') + ': ' + st.decay.toFixed(1) + ' s, ' + Math.round(st.mix * 100) + '% reverb)'; }
         else fb.textContent = name + ': “Not quite.” ' + b.miss(st);
       };
       drawTail(); zones();
-      api.el.appendChild(h('div.its-panel',
-        briefSeg, briefText,
-        h('div.row', playBtn, drySeg),
-        h('div.its-meters', ui.meter('Output', () => (p.playing && p.graph && p.graph.tap ? p.graph.tap() : -90))), tailNote,
-        sl.decay.el, sl.predelay.el, sl.damp.el, sl.mix.el, graph,
-        h('button.btn.primary', { type: 'button', id: 'its-rev-send', onclick: send }, 'Send this room for the current brief'), fb,
-        h('p.small.its-muted', 'Want a Reverb Egg? After both briefs, make a reverb experiment of your own in the Sound Lab free play.')));
+      const sendBtn = h('button.btn.primary', { type: 'button', id: 'its-rev-send', onclick: send }, 'Send this room for the current brief');
+
+      // ---------- the space you are building: wall = size (decay), singer = pre-delay, chair = mix, walls = tone ----------
+      const who = S.PEOPLE[SET.who]; const first = who.name.split(' ')[0];
+      const FLOOR = 300; const LW = 40;
+      const rightX = () => 230 + (st.decay - 0.2) / 5.8 * 630;          // 230 .. 860
+      const topY = () => 150 - (st.decay - 0.2) / 5.8 * 90;             // 150 .. 60 (the singer is 122 tall)
+      const travel = () => Math.max(60, (rightX() - 90 - 150) * 0.5); // the singer always has room to walk, even in a tiny booth
+      const singerX = () => 90 + st.predelay / 0.15 * travel();
+      const chairX = () => { const s = singerX() + 46; return s + st.mix * Math.max(0, rightX() - 40 - s); };
+      const kind = () => (st.decay >= 3.5 ? 'cathedral' : st.decay >= 1.5 ? 'hall' : 'booth');
+      const wall = () => (st.damp >= 0.67 ? 'wood' : st.damp >= 0.34 ? 'plaster' : 'stone');
+      const MAT = [['wood', 0.85, 'WOOD · dark'], ['plaster', 0.5, 'PLASTER'], ['stone', 0.15, 'STONE · bright']];
+      const stage = S.svg(`<svg class="its-w-stage its-rv" viewBox="0 0 900 340" role="application" tabindex="0" aria-label="The space you are building. Left and right arrows change the room size (decay); up and down move the listener's chair (mix); Page Up and Page Down move the ${SET.src.noun} away from the wall (pre-delay); T changes the walls (tone).">
+        <defs><clipPath id="rv-clip"><path class="rv-shape-clip"/></clipPath></defs>
+        <rect width="900" height="340" fill="#1B1838"/>
+        <text x="450" y="24" text-anchor="middle" class="its-w-sign">THE SPACE YOU'RE BUILDING</text>
+        <path class="rv-shape"/>
+        <g class="rv-cols"></g>
+        <g clip-path="url(#rv-clip)"><g class="rv-rings"></g><path class="rv-first"/></g>
+        <rect x="0" y="${FLOOR}" width="900" height="40" fill="#4A3B5E"/>
+        <g class="rv-singer"><g transform="translate(-36 -122) scale(0.72)">${ui.figure(who.look)}</g></g>
+        <g class="rv-chair"><path d="M-16 0 V-30 M16 0 V-14 M-16 -14 H18" stroke="#FFD166" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="-4" cy="-44" r="11" fill="#FFD166"/><text y="-62" text-anchor="middle" class="rv-small">YOU</text></g>
+        <g class="rv-wallgrip"><rect x="-9" y="-40" width="18" height="80" rx="6"/><path d="M-3 -10 L-3 10 M3 -10 L3 10" stroke="#1B1838" stroke-width="2"/></g>
+        <text class="rv-kind" x="450" y="52" text-anchor="middle"></text>
+        <text class="rv-gap rv-small" text-anchor="middle"></text>
+        ${MAT.map(([k, , lab], i) => `<g class="rv-mat ${k}" data-mat="${k}" transform="translate(${20 + i * 128} 312)"><rect width="120" height="22" rx="6"/><text x="60" y="16" text-anchor="middle">${lab}</text></g>`).join('')}
+        <g class="its-w-point" opacity="0"><circle r="34" fill="none" stroke="#FFD166" stroke-width="5" stroke-dasharray="8 6"/><path d="M0 -60 L-10 -44 L10 -44Z" fill="#FFD166"/></g>
+      </svg>`);
+      const pointer = stage.querySelector('.its-w-point');
+      const shapePath = () => {
+        const r = rightX(); const t = topY(); const k = kind();
+        if (k === 'cathedral') { const mid = (LW + r) / 2; return `M${LW} ${FLOOR} V${t + 50} Q${LW} ${t + 10} ${mid} ${t - 20} Q${r} ${t + 10} ${r} ${t + 50} V${FLOOR} Z`; }
+        return `M${LW} ${FLOOR} V${t} H${r} V${FLOOR} Z`;
+      };
+      function drawRoom() {
+        const r = rightX(); const t = topY(); const sx = singerX(); const cx = chairX();
+        const d = shapePath();
+        stage.querySelector('.rv-shape').setAttribute('d', d); stage.querySelector('.rv-shape-clip').setAttribute('d', d);
+        stage.querySelector('.rv-shape').setAttribute('class', 'rv-shape ' + wall());
+        stage.querySelector('.rv-cols').innerHTML = kind() === 'booth' ? '' : Array.from({ length: Math.floor((r - LW) / 140) }, (_, i) => `<rect class="rv-col" x="${LW + 90 + i * 140}" y="${t + (kind() === 'cathedral' ? 50 : 0)}" width="14" height="${FLOOR - t - (kind() === 'cathedral' ? 50 : 0)}"/>`).join('');
+        stage.querySelector('.rv-singer').setAttribute('transform', `translate(${sx.toFixed(1)} ${FLOOR})`);
+        stage.querySelector('.rv-chair').setAttribute('transform', `translate(${cx.toFixed(1)} ${FLOOR})`);
+        stage.querySelector('.rv-wallgrip').setAttribute('transform', `translate(${r.toFixed(1)} ${((t + FLOOR) / 2).toFixed(1)})`);
+        stage.querySelector('.rv-kind').textContent = { booth: 'A small booth', hall: 'A hall', cathedral: 'A cathedral' }[kind()] + ' · ' + st.decay.toFixed(1) + ' s decay';
+        // The first reflection: from the singer to the nearest wall and back to the listener; its delay is the pre-delay.
+        const wy = FLOOR - 70;
+        stage.querySelector('.rv-first').setAttribute('d', `M${sx} ${wy} L${LW} ${wy - 30} L${cx} ${wy}`);
+        const gap = stage.querySelector('.rv-gap'); gap.setAttribute('x', sx.toFixed(1)); gap.setAttribute('y', FLOOR - 130); gap.textContent = Math.round(st.predelay * 1000) + ' ms gap';
+        stage.querySelectorAll('.rv-mat').forEach((m) => m.classList.toggle('on', m.dataset.mat === wall()));
+        stage.classList.toggle('dry', st.bypass);
+      }
+      // Rings leave the singer while they sing and fade over the decay time, so the tail stays visible after they stop.
+      const rings = stage.querySelector('.rv-rings');
+      let born = []; let lastBorn = 0;
+      ui.live(() => {
+        const now = A.ctx ? A.ctx.currentTime : 0;
+        const singing = p.playing && p.graph && p.graph.t0 !== undefined && now - p.graph.t0 < SRC_END;
+        if (singing && now - lastBorn > 0.22) { born.push(now); lastBorn = now; }
+        born = born.filter((b) => now - b < (st.bypass ? 0.4 : st.predelay + st.decay));
+        const sx = singerX(); const sy = FLOOR - 70;
+        rings.innerHTML = born.map((b) => {
+          const age = now - b; const rr = 20 + age * 260;
+          const life = st.bypass ? Math.max(0, 1 - age / 0.4) : (age < st.predelay ? 0.35 : Math.exp(-6.9 * (age - st.predelay) / st.decay) * (0.3 + st.mix * 0.7));
+          return `<circle cx="${sx.toFixed(0)}" cy="${sy}" r="${rr.toFixed(0)}" style="opacity:${life.toFixed(2)}"/>`;
+        }).join('');
+        stage.classList.toggle('rolling', p.playing);
+      });
+
+      // ---------- the picture drives the sliders (one set of numbers) ----------
+      const setKey = (k, v) => { const s = sl[k]; const lo = Number(s.input.min); const hi = Number(s.input.max); const step = Number(s.input.step); const val = Math.round(clamp(v, lo, hi) / step) * step; if (Math.abs(s.get() - val) < step / 2) return; s.set(Number(val.toFixed(3))); };
+      const toSvg = (e) => { const pt = stage.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; return pt.matrixTransform(stage.getScreenCTM().inverse()); };
+      let drag = null; let held = null;
+      const bubble = h('p.its-w-bubble', { 'aria-live': 'polite' }, h('b', first + ' (talkback): '), h('span', '“' + SET.request + '”'));
+      const say = (s) => { if (drag) { held = s; return; } bubble.lastChild.textContent = '“' + s + '”'; bubble.classList.remove('pop'); void bubble.offsetWidth; bubble.classList.add('pop'); };
+      stage.addEventListener('touchstart', (e) => { if (drag || (e.target.closest && e.target.closest('.rv-wallgrip, .rv-singer, .rv-chair'))) e.preventDefault(); }, { passive: false });
+      stage.addEventListener('pointerdown', (e) => {
+        const g = e.target.closest('.rv-wallgrip, .rv-singer, .rv-chair');
+        if (drag || !g) return;
+        drag = g.classList.contains('rv-wallgrip') ? 'decay' : g.classList.contains('rv-singer') ? 'predelay' : 'mix';
+        stage.classList.add('dragging');
+        try { stage.setPointerCapture(e.pointerId); } catch (err) { /* capture is optional */ }
+        e.preventDefault();
+      });
+      stage.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        const x = toSvg(e).x;
+        if (drag === 'decay') setKey('decay', 0.2 + (x - 230) / 630 * 5.8);
+        else if (drag === 'predelay') setKey('predelay', (x - 90) / travel() * 0.15);
+        else { const s = singerX() + 46; setKey('mix', (x - s) / Math.max(1, rightX() - 40 - s)); }
+      });
+      const endDrag = () => { if (!drag) return; drag = null; stage.classList.remove('dragging'); if (held) { say(held); held = null; } };
+      stage.addEventListener('pointercancel', endDrag);
+      window.addEventListener('pointerup', endDrag);
+      ui.onLeave(() => window.removeEventListener('pointerup', endDrag));
+      stage.addEventListener('click', (e) => { const m = e.target.closest('.rv-mat'); if (m) setKey('damp', MAT.find(([k]) => k === m.dataset.mat)[1]); });
+      stage.addEventListener('keydown', (e) => {
+        const k = { ArrowLeft: ['decay', -0.1], ArrowRight: ['decay', 0.1], ArrowUp: ['mix', 0.05], ArrowDown: ['mix', -0.05], PageUp: ['predelay', 0.005], PageDown: ['predelay', -0.005] }[e.key];
+        if (k) { e.preventDefault(); setKey(k[0], st[k[0]] + k[1]); }
+        else if (e.key === 't' || e.key === 'T') { e.preventDefault(); const i = MAT.findIndex(([m]) => m === wall()); setKey('damp', MAT[(i + 1) % 3][1]); }
+      });
+      let wasKind = kind(); let wasWall = wall();
+      const react = () => {
+        if (kind() !== wasKind) say({ booth: 'Cosy. It feels like a small room now.', hall: 'Ooh, now I\'m in a hall.', cathedral: 'Whoa, listen to that space. It\'s a cathedral!' }[kind()]);
+        else if (wall() !== wasWall) say({ wood: 'Wooden walls: warm and soft.', plaster: 'Plain walls: a natural sound.', stone: 'Stone walls: bright and glittery.' }[wall()]);
+        wasKind = kind(); wasWall = wall();
+      };
+
+      // ---------- Benny points at the next useful thing ----------
+      const bennyBox = h('div.its-w-benny', { 'aria-live': 'polite' });
+      const WHERE = { decay: () => [rightX(), (topY() + FLOOR) / 2], mix: () => [chairX(), FLOOR - 40], predelay: () => [singerX(), FLOOR - 60], damp: () => [MAT.findIndex(([k]) => k === (BR[brief].zone.damp[0] >= 0.5 ? 'wood' : 'stone')) * 128 + 80, 300] };
+      const tip = () => {
+        if (!api.met('tail')) {
+          if (st.decay < 1) return { at: WHERE.decay(), text: 'First, hear a tail: drag the far wall out to make the room bigger, then press Play and listen after the ' + SET.src.noun + ' stops.' };
+          if (st.mix < 0.15) return { at: WHERE.mix(), text: 'You\'re sitting too close to hear the room. Move your chair back, then press Play.' };
+          return { btn: playBtn, text: 'Press Play and keep listening after the ' + SET.src.noun + ' stops. The rings that keep going are the reverb tail.' };
+        }
+        if (!api.met('dry')) return { btn: drySeg, text: 'While it plays, flip Hear to Dry and back. Dry means no room at all.' };
+        const ids = Object.keys(BR);
+        const todo = api.met(brief) ? ids.find((k) => !api.met(k)) : brief;
+        if (!todo) return { text: 'Both rooms built. Wrap the session!' };
+        if (todo !== brief) return { btn: briefSeg, text: 'That one\'s done. Switch to the other brief.' };
+        const z = BR[brief].zone; const off = ['decay', 'mix', 'damp', 'predelay'].find((k) => z[k] && (st[k] < z[k][0] || st[k] > z[k][1]));
+        if (off) return { at: WHERE[off](), text: BR[brief].miss(st) || 'Close. Adjust the ' + off + '.' };
+        return { btn: sendBtn, text: 'That sounds right for this brief. Send it!' };
+      };
+      const benny = h('button.btn', { type: 'button', id: 'its-benny', onclick: () => {
+        const t = tip();
+        S.clear(bennyBox).appendChild(ui.say('benny', t.text));
+        api.el.querySelectorAll('.its-pulse').forEach((b) => b.classList.remove('its-pulse'));
+        if (t.btn) t.btn.classList.add('its-pulse');
+        if (t.at) {
+          pointer.setAttribute('transform', `translate(${t.at[0].toFixed(0)} ${t.at[1].toFixed(0)})`);
+          pointer.setAttribute('opacity', '1');
+          setTimeout(() => pointer.setAttribute('opacity', '0'), 3500);
+        }
+      } }, '💬 Benny, what should I look at?');
+
+      drawRoom();
+      api.el.appendChild(h('div.its-world', { id: 'its-world' },
+        bubble,
+        h('div.its-w-stagewrap', stage),
+        h('div.row.its-w-controls', playBtn, drySeg, benny),
+        bennyBox, tailNote,
+        h('div.its-w-panel',
+          briefSeg, briefText,
+          h('div.its-meters', ui.meter('Output', () => (p.playing && p.graph && p.graph.tap ? p.graph.tap() : -90))),
+          sl.decay.el, sl.predelay.el, sl.damp.el, sl.mix.el, graph,
+          sendBtn, fb,
+          h('p.small.its-muted', 'Want a Reverb Egg? After both briefs, make a reverb experiment of your own in the Sound Lab free play.'))));
     },
   });
 

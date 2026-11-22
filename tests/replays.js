@@ -49,7 +49,7 @@ const steps = {
     await p.locator('button.listen', { hasText: 'Play the phrase' }).click(); await p.waitForTimeout(400);
     await seg(p, 'Hear:', 'true'); await p.waitForTimeout(200); await seg(p, 'Hear:', 'false');
     await setR(p, 'decay', 0.8); await setR(p, 'mix', 0.25); await setR(p, 'damp', 0.4); await p.click('#its-rev-send');
-    const miss = await p.textContent('.its-panel .its-feedback');
+    const miss = await p.textContent('#its-world .its-feedback');
     await setR(p, 'damp', 0.7); await p.click('#its-rev-send');
     await seg(p, 'Working on:', 'cathedral');
     await setR(p, 'decay', 4.6); await setR(p, 'predelay', 0.08); await setR(p, 'damp', 0.2); await setR(p, 'mix', 0.45); await p.click('#its-rev-send');
