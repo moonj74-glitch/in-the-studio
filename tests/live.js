@@ -1,6 +1,6 @@
 /* Mic Detective as a playable live room: drag the mic stand (mouse and touch), hear the artist react,
    and see direct and room sound drawn in the picture. Room Rescue as a walkable live room and
-   Headphone Hotline as a walkable control room (mouse, keyboard, touch).  Run: node tests/live.js [OUTDIR]  (server on :8714) */
+   Headphone Hotline as a walkable control room, Make Some Room as a draggable stereo picture (mouse, keyboard, touch).  Run: node tests/live.js [OUTDIR]  (server on :8714) */
 const { chromium, devices } = require('playwright');
 const fs = require('fs');
 const os = require('os');
@@ -223,6 +223,101 @@ async function open(p, prof, variant) {
   const ovH = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   await p.screenshot({ path: path.join(OUT, 'hotline-phone.png'), fullPage: true });
   log(await met(p, 'more') && await met(p, 'keep') && await met(p, 'switch') && ovH <= 0, 'Touch: the whole job by taps; no sideways scrolling', `overflow ${ovH}`);
+  await ctx.close();
+
+  // ================= Make Some Room: the mix as heard from the chair =================
+  const openMR = async (pg, prof, variant) => {
+    await pg.goto(BASE + '?profile=' + prof);
+    await pg.click('#h-create'); await pg.click('#h-go-studio');
+    await pg.evaluate((v) => { const S = RC.studio; S.save.finishJob(S.slice, 'first'); for (let i = 0; i < v; i++) S.save.finishJob(S.slice, 'makeroom'); S.go('job', 'makeroom'); }, variant);
+    await pg.waitForSelector('.its-mr');
+    await pg.$eval('.its-mr', (el) => el.scrollIntoView({ block: 'center' }));
+  };
+  const val = (pg, key) => pg.$eval(`.its-slider[data-key="${key}"] input[type=range]`, (e) => Number(e.value));
+  const maskH = (pg, i) => pg.$eval(`.its-mr .mr-mask[data-i="${i}"]`, (e) => Number(e.getAttribute('height')));
+  const mr = (pg, cls) => pg.$eval('.its-mr', (s, c) => s.classList.contains(c), cls);
+  const svgAt = async (pg, x, y) => { const s = await (await pg.$('.its-mr')).boundingBox(); return [s.x + s.width * x / 900, s.y + s.height * y / 360]; };
+  const mdrag = async (pg, sel, dx, dy) => { const [x, y] = await center(pg, sel); await pg.mouse.move(x, y); await pg.mouse.down(); await pg.mouse.move(x + dx, y + dy, { steps: 8 }); await pg.mouse.up(); await sleep(150); };
+
+  // ---------------- Mouse (Lila: piano under her guitar) ----------------
+  ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+  await openMR(p, 'MM' + Date.now().toString(36), 0);
+  const mask0 = await maskH(p, 2);
+  log(/piano melody/.test(await bub(p)) && /piano \(buried\)/.test(await p.textContent('.its-mr')) && mask0 > 20, 'Make Some Room opens with the piano buried behind the guitar and red overlap in the frequency shelf', `mask ${mask0}`);
+  const [gx] = await center(p, '.mr-part[data-ch="gtr"] .mr-body');
+  const [tx] = await svgAt(p, 270, 0);
+  await mdrag(p, '.mr-part[data-ch="gtr"] .mr-body', tx - gx, 0);
+  const gp = await val(p, 'gtr.pan');
+  log(gp <= -0.55 && /stepped out/.test(await bub(p)) && (await maskH(p, 2)) < mask0 && /half hidden/.test(await p.textContent('.its-mr')),
+    'Dragging the guitar left pans it on the desk; Lila hears the piano step out and the red overlap shrinks', `pan ${gp} / ${await bub(p)}`);
+  await p.click('.mr-part[data-ch="keys"] .mr-body');
+  const keysSel = await p.$eval('.its-strip[data-ch="keys"]', (e) => e.classList.contains('sel'));
+  await p.click('[role=radiogroup][aria-label="Move in the picture:"] [data-value="gtr"]');
+  const [bx, by] = await svgAt(p, 300, 300); await p.mouse.click(bx, by); await sleep(100);
+  const band = await p.$eval('.its-strip[data-ch="gtr"] [aria-checked="true"]', (e) => e.dataset.value);
+  await mdrag(p, '.mr-handle circle', 0, 26);
+  const cut = await val(p, 'gtr.eqGain');
+  log(keysSel && band === '500' && cut <= -3 && cut >= -6 && await met(p, 'clear') && await met(p, 'big') && /hear both/.test(await bub(p)),
+    'Clicking the piano selects its strip; tapping 500 Hz and dragging the guitar\'s EQ handle down cuts a pocket: clear and still big', `sel ${keysSel} band ${band} cut ${cut} / ${await bub(p)}`);
+  await mdrag(p, '.mr-handle circle', 0, 60);
+  await p.click('#its-benny');
+  log(!(await met(p, 'big', 500)) && await mr(p, 'big-lost') && /shrank/.test(await bub(p)) && /too small/.test(await p.textContent('.its-w-benny')),
+    'Cutting the guitar too deep: the guitar outline turns red, Lila says it shrank, Benny points at it', await bub(p));
+  await mdrag(p, '.mr-handle circle', 0, -48); // back to a -4 dB cut: pocket kept, guitar big again
+  await p.click('#its-mr-start'); await sleep(250);
+  const heardA = await mr(p, 'hear-a') && /Hearing A/.test(await p.textContent('.its-world .its-w-listening'));
+  await p.click('#its-mr-mine'); await sleep(250);
+  await p.click('#its-benny');
+  log(heardA && await met(p, 'big') && await met(p, 'ab') && /Wrap the session/.test(await p.textContent('.its-w-benny')), 'A shows the starting mix as dashed rings; A then B ticks the comparison; Benny says wrap', `A ${heardA}`);
+  await p.locator('.its-world').screenshot({ path: path.join(OUT, 'makeroom-desktop.png') });
+  await ctx.close();
+
+  // ---------------- Keyboard only (replay: Mara's vocal) ----------------
+  ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+  await openMR(p, 'MK' + Date.now().toString(36), 1);
+  const mara = /voice/.test(await bub(p));
+  await p.focus('.its-mr');
+  for (let i = 0; i < 6; i++) await p.keyboard.press('ArrowLeft');
+  await p.keyboard.press('Enter');
+  const voxSel = await p.$eval('.its-strip[data-ch="vox"]', (e) => e.classList.contains('sel'));
+  for (let i = 0; i < 2; i++) await p.keyboard.press('ArrowRight');
+  for (let i = 0; i < 7; i++) await p.keyboard.press('ArrowUp');
+  await p.focus('#its-mr-start'); await p.keyboard.press('Enter'); await sleep(200);
+  await p.focus('#its-mr-mine'); await p.keyboard.press('Enter'); await sleep(200);
+  const kv = [await val(p, 'gtr.pan'), await val(p, 'vox.pan'), await val(p, 'vox.gain')].join(' ');
+  log(mara && voxSel && kv === '-0.6 0.2 4' && await met(p, 'clear') && await met(p, 'big') && await met(p, 'ab'), 'Keyboard only: Mara\'s replay; arrows pan and lift, Enter switches part, A/B by keys', `mara ${mara} sel ${voxSel} values ${kv}`);
+  await ctx.close();
+
+  // ---------------- Touch (iPhone 12 emulation) ----------------
+  ctx = await b.newContext(devices['iPhone 12']);
+  p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+  await openMR(p, 'MT' + Date.now().toString(36), 0);
+  const cdp2 = await ctx.newCDPSession(p);
+  const touch2 = (type, x, y) => cdp2.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  const fdrag = async (sel, dx, dy) => { const [x, y] = await center(p, sel); await touch2('touchStart', x, y); for (let i = 1; i <= 10; i++) await touch2('touchMove', x + dx * i / 10, y + dy * i / 10); await touch2('touchEnd'); await sleep(200); };
+  const [fgx] = await center(p, '.mr-part[data-ch="gtr"] .mr-body'); const [ftx] = await svgAt(p, 240, 0);
+  const sy0 = await p.evaluate(() => scrollY);
+  await fdrag('.mr-part[data-ch="gtr"] .mr-body', ftx - fgx, 0);
+  const fpan = await val(p, 'gtr.pan'); const sy1 = await p.evaluate(() => scrollY);
+  await p.tap('[role=radiogroup][aria-label="Move in the picture:"] [data-value="keys"]');
+  const [kbx, kby] = await svgAt(p, 600, 300); await p.touchscreen.tap(kbx, kby); await sleep(100);
+  await fdrag('.mr-handle circle', 0, -30);
+  const lift = await val(p, 'keys.eqGain');
+  log(fpan <= -0.6 && sy1 === sy0 && lift >= 3 && await met(p, 'clear') && await met(p, 'big'), 'Touch: a finger drags the guitar without scrolling the page, and lifts the piano at 2 kHz with the handle', `pan ${fpan} scroll ${sy0}->${sy1} lift ${lift}`);
+  await p.tap('#its-mr-start'); await sleep(200); await p.tap('#its-mr-mine'); await sleep(200);
+  const ovM = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await p.screenshot({ path: path.join(OUT, 'makeroom-phone.png'), fullPage: true });
+  log(await met(p, 'ab') && ovM <= 0, 'Touch: A/B by taps; no sideways scrolling', `overflow ${ovM}`);
+  // Last, because the emulated finger scroll swallows the next emulated tap.
+  await p.$eval('.its-mr', (el) => el.scrollIntoView({ block: 'center' }));
+  const fb2 = await (await p.$('.its-mr')).boundingBox();
+  const y2 = await p.evaluate(() => scrollY);
+  await touch2('touchStart', fb2.x + 30, fb2.y + fb2.height * 0.12);
+  for (let i = 1; i <= 8; i++) await touch2('touchMove', fb2.x + 30, fb2.y + fb2.height * 0.12 - i * 25);
+  await touch2('touchEnd'); await sleep(400);
+  log((await p.evaluate(() => scrollY)) !== y2, 'Touch: a finger starting on empty space in the picture still scrolls the page');
   await b.close();
 
   log(errs.length === 0, 'No page errors' + (errs.length ? ': ' + errs.join('; ') : ''));

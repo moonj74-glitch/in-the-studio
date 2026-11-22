@@ -70,6 +70,13 @@ the picture, and two meters show what each mix holds. Listen at the speakers or 
 band plays. Move a record fader and the performer says their headphones sound exactly the same, and
 a lamp on the desk warns you; turn up their send at the cue box and they hear it. Goals and rewards are kept.
 
+**Make Some Room is now the mix as heard from the chair.** The guitar and the piano (or Mara's vocal on
+replays) float between the two speakers: drag one left or right to pan it, up or down to change its
+level (or pick it and use the arrow keys; Enter switches). Below, a frequency shelf shows which
+frequencies each part takes, with red where they fight; tap a band and drag its handle to boost or cut.
+The desk controls move with the picture. The artist says when their part steps out, when the words cut
+through, and when the guitar shrinks too far; A plays the starting mix as dashed rings. Goals and rewards are kept.
+
 ## New in 0.9.0: a playable Patch Wall
 
 The first session ("I can't hear myself") and Cable Crew are now played in a studio scene instead

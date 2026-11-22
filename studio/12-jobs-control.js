@@ -361,7 +361,7 @@
     return { space, pocket, balance, guitarBig, count: [space, pocket, balance].filter(Boolean).length };
   };
   S.defineJob({
-    id: 'makeroom', room: 'control', artist: 'lila', title: 'Make Some Room', variants: 2,
+    id: 'makeroom', room: 'control', artist: 'lila', title: 'Make Some Room', variants: 2, scene: true,
     request: MR_V[0].request,
     requestFor: (v) => MR_V[v % 2].request,
     artistFor: (v) => MR_V[v % 2].who,
@@ -373,7 +373,7 @@
     ],
     hints: (v) => [
       'Three tools: **level** (who is louder), **pan** (left-right space) and **EQ** (which frequencies each part gets).',
-      'Try panning them apart — guitar one way, ' + MR_V[v % 2].leadName + ' the other — then add a second move.',
+      'Drag them apart in the picture (that\'s pan): guitar one way, ' + MR_V[v % 2].leadName + ' the other. Then add a second move.',
       MR_V[v % 2].hint,
     ],
     reed: [
@@ -390,9 +390,99 @@
       const stems = [{ name: 'gtr', key: 'guitar', fn: A.lib.guitar }, { name: V.lead, key: V.key, fn: V.fn }];
       const p = api.player('mr');
       const heard = { start: false, mine: false };
-      const explain = h('ul.its-explain', { 'aria-live': 'polite' });
-      const visual = h('div.its-assist-only.its-spacepic');
+      const explain = h('ul.its-explain'); // not live: a drag rebuilds it many times a second; the bubble speaks instead
       const L = V.leadName;
+      const who = S.PEOPLE[V.who];
+      const first = who.name.split(' ')[0];
+      const PARTS2 = ['gtr', V.lead];
+      const NAME = { gtr: 'guitar', [V.lead]: L };
+      const ICON = { gtr: '🎸', keys: '🎹', vox: '🎤' };
+
+      // ---------- the mix as heard from the chair: left-right is pan, height is level ----------
+      const BANDS = [250, 500, 1000, 2000, 4000];
+      const BX = (i) => 150 + i * 150; // shelf column centres
+      const px = (pan) => 450 + pan * 300;
+      const py = (gain) => 200 - (gain + 24) / 33 * 140;
+      const rad = (ch, gain) => (ch === 'gtr' ? 34 : 24) + (gain + 24) / 33 * 18;
+      const ghost = (ch) => { const c = start.channels[ch]; return `<circle class="mr-ghost ${ch === 'gtr' ? 'g' : 'k'}" cx="${px(c.pan)}" cy="${py(c.gain)}" r="${rad(ch, c.gain)}"/>`; };
+      const part = (ch) => `<g class="mr-part ${ch === 'gtr' ? 'g' : 'k'}" data-ch="${ch}"><circle class="mr-ring" r="10"/><circle class="mr-body" r="10"/><text class="mr-name" y="6" text-anchor="middle">${NAME[ch]}</text></g>`;
+      const stage = S.svg(`<svg class="its-w-stage its-mr" viewBox="0 0 900 360" role="application" tabindex="0" aria-label="The mix as heard from the chair. Left-right is pan, higher is louder. Enter switches between the guitar and the ${L}; left and right arrows pan it; up and down arrows change its level. EQ is on the desk below.">
+        <rect width="900" height="360" fill="#2E2A55"/><rect y="226" width="900" height="134" fill="#25214A"/>
+        <text x="450" y="24" text-anchor="middle" class="its-w-sign">THE MIX · AS HEARD FROM THE CHAIR</text>
+        ${[18, 822].map((x) => `<rect x="${x}" y="60" width="60" height="108" rx="6" fill="#1B1838" stroke="#8E8BC4" stroke-width="3"/><circle cx="${x + 30}" cy="84" r="9" fill="#3A3764"/><circle cx="${x + 30}" cy="128" r="20" fill="#3A3764" stroke="#121129" stroke-width="3"/>`).join('')}
+        <text x="48" y="190" text-anchor="middle" class="mr-tag">LEFT</text><text x="852" y="190" text-anchor="middle" class="mr-tag">RIGHT</text>
+        <line x1="150" y1="214" x2="750" y2="214" stroke="#4F4C72" stroke-width="3"/>${[-1, -0.6, 0, 0.6, 1].map((v) => `<line x1="${px(v)}" y1="208" x2="${px(v)}" y2="220" stroke="#4F4C72" stroke-width="3"/>`).join('')}
+        <text x="96" y="58" class="mr-small">↑ louder</text>
+        ${ghost(V.lead)}${ghost('gtr')}
+        ${part(V.lead)}${part('gtr')}
+        <text x="450" y="244" text-anchor="middle" class="mr-tag">WHO GETS WHICH FREQUENCIES</text>
+        <text x="40" y="330" class="mr-small">LOW</text><text x="826" y="330" class="mr-small">HIGH</text>
+        <line x1="90" y1="338" x2="810" y2="338" stroke="#4F4C72" stroke-width="2"/>
+        <rect class="mr-selband" x="0" y="250" width="110" height="92" rx="8"/>
+        <path class="mr-hill g"/><path class="mr-hill k"/>
+        ${BANDS.map((f, i) => `<rect class="mr-mask" data-i="${i}" x="${BX(i) - 22}" width="44" y="338" height="0"/>`).join('')}
+        ${BANDS.map((f, i) => `<text x="${BX(i)}" y="354" text-anchor="middle" class="mr-small">${f >= 1000 ? f / 1000 + 'k' : f}</text>`).join('')}
+        ${BANDS.map((f, i) => `<rect class="mr-band" data-f="${f}" x="${BX(i) - 75}" y="250" width="150" height="104" fill="transparent"/>`).join('')}
+        <g class="mr-handle"><circle r="13"/><path d="M0 -6 L-5 -1 H5Z M0 6 L-5 1 H5Z" fill="#1B1838"/></g>
+        <g class="its-w-point" opacity="0"><circle r="34" fill="none" stroke="#FFD166" stroke-width="5" stroke-dasharray="8 6"/><path d="M0 -60 L-10 -44 L10 -44Z" fill="#FFD166"/></g>
+      </svg>`);
+      const pointer = stage.querySelector('.its-w-point');
+      const handle = stage.querySelector('.mr-handle');
+      let sel = 'gtr';
+      // Each part's natural energy across the five bands, before level and EQ.
+      const SPEC = { gtr: [0.8, 1, 0.95, 0.6, 0.35], keys: [0.3, 0.7, 1, 0.8, 0.4], vox: [0.2, 0.55, 0.9, 1, 0.75] };
+      const heights = (ch) => {
+        const c = mix.channels[ch]; const bi = BANDS.indexOf(c.eqFreq);
+        return SPEC[ch].map((s, i) => clamp(s * dbToLin(c.gain) * (i === bi ? dbToLin(c.eqGain) : Math.abs(i - bi) === 1 ? dbToLin(c.eqGain / 2) : 1) * 55, 2, 92));
+      };
+      const hill = (hs) => {
+        const pts = [[90, 338]].concat(hs.map((v, i) => [BX(i), 338 - v]), [[810, 338]]);
+        return 'M' + pts[0].join(' ') + pts.slice(1).map(([x, y], i) => { const [x0, y0] = pts[i]; const m = (x0 + x) / 2; return ` C${m} ${y0} ${m} ${y} ${x} ${y}`; }).join('') + 'Z';
+      };
+      function draw(t) {
+        const hidden = clamp(0.9 - 0.3 * t.count, 0, 1); // how buried the lead is, from the same tools the goal counts
+        PARTS2.forEach((ch) => {
+          const c = mix.channels[ch]; const r = rad(ch, c.gain);
+          const g = stage.querySelector(`.mr-part[data-ch="${ch}"]`);
+          g.setAttribute('transform', `translate(${px(c.pan).toFixed(1)} ${py(c.gain).toFixed(1)})`);
+          g.querySelector('.mr-body').setAttribute('r', r.toFixed(1));
+          g.querySelector('.mr-ring').setAttribute('r', (r + 7).toFixed(1));
+          g.classList.toggle('sel', ch === sel);
+          if (ch !== 'gtr') { // the lead's name sits under its cloud, so it shows even while the guitar covers it
+            g.style.opacity = (1 - hidden * 0.55).toFixed(2);
+            const nm = g.querySelector('.mr-name'); nm.setAttribute('y', (r + 22).toFixed(1)); nm.textContent = NAME[ch] + (t.count === 0 ? ' (buried)' : t.count === 1 ? ' (half hidden)' : '');
+          }
+        });
+        const hg = heights('gtr'); const hk = heights(V.lead);
+        stage.querySelector('.mr-hill.g').setAttribute('d', hill(hg));
+        stage.querySelector('.mr-hill.k').setAttribute('d', hill(hk));
+        stage.querySelectorAll('.mr-mask').forEach((m, i) => { const o = Math.min(hg[i], hk[i]) * (t.space ? 0.35 : 1); m.setAttribute('y', (338 - o).toFixed(1)); m.setAttribute('height', o.toFixed(1)); });
+        const c = mix.channels[sel]; const bi = BANDS.indexOf(c.eqFreq); const hs = sel === 'gtr' ? hg : hk;
+        stage.querySelector('.mr-selband').setAttribute('x', BX(bi) - 55);
+        handle.setAttribute('transform', `translate(${BX(bi)} ${(338 - hs[bi]).toFixed(1)})`);
+        handle.classList.toggle('g', sel === 'gtr'); handle.classList.toggle('k', sel !== 'gtr');
+        stage.classList.toggle('big-lost', !t.guitarBig);
+      }
+
+      // ---------- the artist talks back as the mix changes ----------
+      const bubble = h('p.its-w-bubble', { 'aria-live': 'polite' }, h('b', first + ' (talkback): '), h('span', '“' + (V.request) + '”'));
+      let drag = null;
+      let held = null; // while a finger or mouse drags, a new line would resize the bubble and move the picture under it
+      const say = (s) => { if (drag) { held = s; return; } bubble.lastChild.textContent = '“' + s + '”'; bubble.classList.remove('pop'); void bubble.offsetWidth; bubble.classList.add('pop'); };
+      const SAY = V.lead === 'keys'
+        ? { space: 'Ooh, the piano just stepped out from behind the guitar.', pocket: 'There\'s a little gap for the melody now.', balance: 'The piano sits on top now. I can follow every note.' }
+        : { space: 'I can hear my voice now it isn\'t stuck behind the guitar.', pocket: 'The words cut through. That\'s the presence range!', balance: 'My voice is right up front now.' };
+      let was = mrTools(mix.channels, V);
+      function react(t) {
+        if (!t.guitarBig && was.guitarBig) say('Whoa, my guitar shrank! Keep it big, it\'s the heart of the song.');
+        else if (t.guitarBig && !was.guitarBig) say(t.count >= 2 ? 'That\'s my guitar back, and I can still hear both!' : 'That\'s my guitar back.');
+        else if (t.count >= 2 && was.count < 2 && t.guitarBig) say('That\'s it, I can hear both! Play me A and B so we can compare.');
+        else if (t.count < was.count) say('Hmm, the ' + L + ' slipped back behind the guitar.');
+        else { const k = ['space', 'pocket', 'balance'].find((x) => t[x] && !was[x]); if (k) say(SAY[k]); }
+        was = t;
+      }
+
+      let desk = null;
       function evaluate() {
         if (p.graph && p.graph.mine) p.graph.set(mix);
         const t = mrTools(mix.channels, V);
@@ -401,20 +491,102 @@
         S.clear(explain).append(
           h('li' + (t.space ? '.ok' : ''), (t.space ? '✓ ' : '· ') + 'Space: ' + (t.space ? 'guitar and ' + L + ' sit in different places left-to-right, so you can hear the ' + L + '.' : 'pan them at least 60 apart to give each its own place.')),
           h('li' + (t.pocket ? '.ok' : ''), (t.pocket ? '✓ ' : '· ') + 'Pocket: ' + (t.pocket ? 'your EQ makes room for the ' + L + '.' : V.pocketTip)),
-          h('li' + (t.balance ? '.ok' : ''), (t.balance ? '✓ ' : '· ') + 'Balance: ' + (t.balance ? 'the ' + L + ' sits a little above the guitar.' : 'the ' + L + ' is at least 2 dB below where it needs to be.')),
+          h('li' + (t.balance ? '.ok' : ''), (t.balance ? '✓ ' : '· ') + 'Balance: ' + (t.balance ? 'the ' + L + ' sits a little above the guitar.' : 'raise the ' + L + ' until it sits at least 2 dB above the guitar.')),
           h('li' + (t.guitarBig ? '.ok' : '.bad'), (t.guitarBig ? '✓ ' : '✗ ') + '“Keep the guitar big”: ' + (t.guitarBig ? 'the guitar is still full and strong.' : 'the guitar has been pulled down or cut too far.')));
-        const x = (pan) => 50 + pan * 40;
-        const g = mix.channels.gtr, k = mix.channels[V.lead];
-        visual.innerHTML = `<svg viewBox="0 0 100 40" role="img" aria-label="Stereo picture"><line x1="10" y1="35" x2="90" y2="35" stroke="currentColor"/><text x="10" y="39" font-size="3">L</text><text x="89" y="39" font-size="3">R</text><ellipse cx="${x(g.pan)}" cy="${22 - g.gain * 0.6}" rx="${14 + g.eqGain * 0.6}" ry="9" fill="#0C8F71" opacity="0.5"/><text x="${x(g.pan)}" y="${23 - g.gain * 0.6}" font-size="3.5" text-anchor="middle">guitar</text><ellipse cx="${x(k.pan)}" cy="${18 - k.gain * 0.6}" rx="${8 + k.eqGain * 0.4}" ry="5" fill="#D42A7C" opacity="0.6"/><text x="${x(k.pan)}" y="${19 - k.gain * 0.6}" font-size="3.5" text-anchor="middle">${L}</text></svg>`;
         api.data.mix = S.util.clone(mix.channels);
+        draw(t);
+        react(t);
       }
+
+      // ---------- the picture drives the desk controls, so there is one set of numbers ----------
+      const setKey = (key, v) => { const i = desk.querySelector(`.its-slider[data-key="${key}"] input`); if (Number(i.value) === v) return; i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); };
+      const pickBand = (ch, f) => desk.querySelector(`.its-strip[data-ch="${ch}"] [data-value="${f}"]`).click();
+      const select = (ch) => {
+        sel = ch; selSeg.set(ch);
+        const mine = stage.querySelector(`.mr-part[data-ch="${ch}"]`); const other = stage.querySelector(`.mr-part:not([data-ch="${ch}"])`);
+        other.after(mine); // the part you are moving sits on top, so it can always be grabbed
+        desk.querySelectorAll('.its-strip').forEach((s) => s.classList.toggle('sel', s.dataset.ch === ch));
+        evaluate();
+      };
+      const toSvg = (e) => { const pt = stage.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; return pt.matrixTransform(stage.getScreenCTM().inverse()); };
+      // Phones: a touch on a part or the EQ handle drags it instead of scrolling (touch-action is ignored on SVG shapes).
+      stage.addEventListener('touchstart', (e) => { if (e.target.closest && e.target.closest('.mr-part, .mr-handle')) e.preventDefault(); }, { passive: false });
+      stage.addEventListener('pointerdown', (e) => {
+        const prt = e.target.closest('.mr-part'); const hd = e.target.closest('.mr-handle');
+        if (drag || (!prt && !hd)) return; // one drag at a time: a second finger can't take over
+        if (prt && prt.dataset.ch !== sel) select(prt.dataset.ch);
+        const q = toSvg(e);
+        drag = hd ? { kind: 'eq', y0: e.clientY, g0: mix.channels[sel].eqGain } : { kind: 'part', dx: q.x - px(mix.channels[sel].pan), dy: q.y - py(mix.channels[sel].gain) };
+        stage.classList.add('dragging');
+        try { stage.setPointerCapture(e.pointerId); } catch (err) { /* capture is optional */ }
+        e.preventDefault();
+      });
+      stage.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        const q = toSvg(e);
+        if (drag.kind === 'eq') { setKey(sel + '.eqGain', clamp(drag.g0 + Math.round((drag.y0 - e.clientY) / 6), -12, 9)); return; } // 6 screen px per dB on any screen size
+        setKey(sel + '.pan', clamp(Math.round((q.x - drag.dx - 450) / 300 * 20) / 20, -1, 1));
+        setKey(sel + '.gain', clamp(Math.round(((200 - (q.y - drag.dy)) / 140 * 33 - 24) * 2) / 2, -24, 9));
+      });
+      const endDrag = () => { drag = null; stage.classList.remove('dragging'); if (held) { say(held); held = null; } };
+      stage.addEventListener('pointercancel', endDrag);
+      window.addEventListener('pointerup', endDrag); // also when the button is released outside the picture
+      ui.onLeave(() => window.removeEventListener('pointerup', endDrag));
+      stage.addEventListener('click', (e) => { const b = e.target.closest('.mr-band'); if (b) pickBand(sel, Number(b.dataset.f)); });
+      stage.addEventListener('keydown', (e) => {
+        const c = mix.channels[sel];
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(sel === 'gtr' ? V.lead : 'gtr'); }
+        else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setKey(sel + '.pan', clamp(Math.round((c.pan + (e.key === 'ArrowLeft' ? -0.1 : 0.1)) * 20) / 20, -1, 1)); }
+        else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); setKey(sel + '.gain', clamp(c.gain + (e.key === 'ArrowUp' ? 1 : -1), -24, 9)); }
+      });
+      const selSeg = ui.seg('Move in the picture:', PARTS2.map((ch) => ({ value: ch, label: (ICON[ch] || '♪') + ' ' + (ch === 'gtr' ? 'Guitar' : V.leadLabel) })), sel, (v) => select(v));
+
+      // ---------- A/B and what you are hearing ----------
+      const hearing = h('span.its-w-listening', { 'aria-live': 'polite' }, 'Not playing');
       const playStart = () => { const gr = p.play(S.mixer.graph(stems, start)); if (gr) { heard.start = true; if (heard.mine) api.goal('ab'); } };
       const playMine = () => { const gr = p.play((ctx, t0) => Object.assign(S.mixer.graph(stems, mix)(ctx, t0), { mine: true })); if (gr) { heard.mine = true; if (heard.start) api.goal('ab'); } };
-      api.el.appendChild(h('div.its-panel',
-        h('div.row', h('button.btn.listen', { type: 'button', id: 'its-mr-start', onclick: playStart }, '▶ A: starting mix'), h('button.btn.listen', { type: 'button', id: 'its-mr-mine', onclick: playMine }, '▶ B: your mix (live)'), h('button.btn.small', { type: 'button', onclick: () => p.stop() }, '■ Stop')),
-        S.mixer.ui(mix, { names: ['gtr', V.lead], labels: { gtr: 'Guitar', [V.lead]: V.leadLabel }, show: { rev: false, echo: false, mute: false }, onChange: evaluate }),
-        h('h3', 'What your mix does for ' + S.PEOPLE[V.who].name.split(' ')[0] + '\'s request'), explain, visual));
-      evaluate();
+      const aBtn = h('button.btn.listen', { type: 'button', id: 'its-mr-start', onclick: playStart }, '▶ A: starting mix');
+      const bBtn = h('button.btn.listen', { type: 'button', id: 'its-mr-mine', onclick: playMine }, '▶ B: your mix (live)');
+      ui.live(() => {
+        const a = p.playing && p.graph && !p.graph.mine; const b = p.playing && p.graph && p.graph.mine;
+        stage.classList.toggle('rolling', p.playing); stage.classList.toggle('hear-a', Boolean(a));
+        const txt = a ? 'Hearing A: the starting mix (dashed rings)' : b ? 'Hearing B: your mix, live' : 'Not playing';
+        if (hearing.textContent !== txt) hearing.textContent = txt;
+      });
+
+      // ---------- Benny points at the next useful thing ----------
+      const bennyBox = h('div.its-w-benny', { 'aria-live': 'polite' });
+      const tip = () => {
+        const t = mrTools(mix.channels, V); const g = mix.channels.gtr; const k = mix.channels[V.lead];
+        if (!t.guitarBig) return { at: [px(g.pan), py(g.gain)], text: 'The guitar got too small. Keep its level no more than 6 dB down, and don\'t cut its EQ deeper than 6 dB.' };
+        if (t.count < 2 && !t.space) return { at: [px(k.pan), py(k.gain)], text: 'Drag the guitar to one side and the ' + L + ' to the other, at least 60 apart.' };
+        if (t.count < 2 && !t.pocket) return { at: [BX(BANDS.indexOf(V.liftBands[1] || V.liftBands[0])), 300], text: 'See the red where both hills overlap? Make a pocket: ' + V.pocketTip + ' Tap a band in the picture, then drag its handle.' };
+        if (t.count < 2) return { at: [px(k.pan), py(k.gain)], text: 'Raise the ' + L + ' until it sits at least 2 dB above the guitar.' };
+        if (!api.met('ab')) return { btn: heard.start ? bBtn : aBtn, text: 'Now compare: play A, then B, and listen for the ' + L + '.' };
+        return { text: 'Clear ' + L + ', big guitar. Wrap the session!' };
+      };
+      const benny = h('button.btn', { type: 'button', id: 'its-benny', onclick: () => {
+        const t = tip();
+        S.clear(bennyBox).appendChild(ui.say('benny', t.text));
+        [aBtn, bBtn].forEach((b) => b.classList.remove('its-pulse'));
+        if (t.btn) t.btn.classList.add('its-pulse');
+        if (t.at) {
+          pointer.setAttribute('transform', `translate(${t.at[0].toFixed(0)} ${t.at[1].toFixed(0)})`);
+          pointer.setAttribute('opacity', '1');
+          setTimeout(() => pointer.setAttribute('opacity', '0'), 3500);
+        }
+      } }, '💬 Benny, what should I look at?');
+
+      desk = S.mixer.ui(mix, { names: PARTS2, labels: { gtr: 'Guitar', [V.lead]: V.leadLabel }, show: { rev: false, echo: false, mute: false }, onChange: evaluate });
+      api.el.appendChild(h('div.its-world', { id: 'its-world' },
+        bubble,
+        h('div.its-w-stagewrap', stage),
+        h('div.row.its-w-controls', aBtn, bBtn, h('button.btn.small', { type: 'button', onclick: () => p.stop() }, '■ Stop'), hearing),
+        h('div.row.its-w-controls', selSeg, benny),
+        bennyBox,
+        h('div.its-w-panel', h('h3', '🎚️ The desk: level, pan and EQ'), desk),
+        h('div.its-w-panel', h('h3', 'What your mix does for ' + first + '\'s request'), explain)));
+      select('gtr');
     },
   });
 })(globalThis.RC || (globalThis.RC = {}));

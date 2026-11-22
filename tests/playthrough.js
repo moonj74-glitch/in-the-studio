@@ -72,8 +72,8 @@ async function newCtx(prof) {
   log(await met(page, 'trace'), 'First job: trace finds the missing link at Cue send A');
   await page.click('[data-jack="hp"]');
   log(await met(page, 'patch'), 'First job: patch Cue send A OUT → Headphone amp IN');
-  await sleep(1200);
-  log(await stageHas(page, 'sig-hp'), 'First job: headphone wire now carries signal (she hears herself immediately)');
+  // Waits for the light instead of reading it once after a fixed pause: on a busy PC the audio can lag a second or two.
+  log(await page.waitForSelector('.its-w-stage.sig-hp', { timeout: 6000 }).then(() => true, () => false), 'First job: headphone wire now carries signal (she hears herself immediately)');
   log(/There I am/.test(await page.textContent('.its-w-bubble')), 'First job: Juniper reacts in her headphones');
   log(await met(page, 'same', 15000), 'First job: recorded-take fingerprint identical after the fix');
   await page.click('[data-jack="cueA"]');
