@@ -31,7 +31,7 @@ const steps = {
     await p.locator('button.listen', { hasText: 'Play with echo' }).click(); await p.waitForTimeout(300);
     await p.click('#its-echo-vs-reverb'); await p.waitForTimeout(300);
     await setR(p, 'time', 0.42); await setR(p, 'feedback', 0.3); await p.click('#its-echo-send');
-    const miss = await p.textContent('.its-panel .its-feedback');
+    const miss = await p.textContent('#its-world .its-feedback');
     await setR(p, 'time', 0.12); await setR(p, 'feedback', 0.05); await setR(p, 'mix', 0.5); await p.click('#its-echo-send');
     return { miss, ok: await met(p, 'try') && await met(p, 'contrast') && await met(p, 'answer') };
   },

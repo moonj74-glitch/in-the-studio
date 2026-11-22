@@ -91,6 +91,13 @@ Press Play and rings leave the singer; after the voice stops they keep fading, s
 Dry turns them short and orange. The sliders move with the picture, the keyboard works on the picture
 (arrows, Page Up/Down, T), and goals and rewards are kept.
 
+**Echo Courier is now a canyon.** Rocco calls across it and the far cliff answers: drag the cliff
+farther for a longer delay, and drag its top up or down for more or fewer repeats. While it plays, a
+dot flies to the cliff and back for every repeat. Below, the song road shows line 1, line 2 and every
+echo, red where one steps on line 2. Rocco says when it blurs, trails or lands in the gap; the slapback
+replay works the same way. The sliders follow the picture, the keyboard works on it (arrows, + and −),
+and goals and rewards are kept.
+
 ## New in 0.9.0: a playable Patch Wall
 
 The first session ("I can't hear myself") and Cable Crew are now played in a studio scene instead

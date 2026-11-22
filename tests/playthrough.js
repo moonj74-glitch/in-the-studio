@@ -213,7 +213,7 @@ async function newCtx(prof) {
   await startJob(page, 'echo');
   await clickText(page, 'Play with echo'); await sleep(500);
   await page.click('#its-echo-send');
-  log(/still going when line 2/.test(await page.textContent('.its-panel .its-feedback')), 'Echo Courier: starting echo (1100 ms, 60%) is rejected for covering line 2');
+  log(/still going when line 2/.test(await page.textContent('#its-world .its-feedback')), 'Echo Courier: starting echo (1100 ms, 60%) is rejected for covering line 2');
   await page.click('#its-echo-vs-reverb'); await sleep(500);
   log(await met(page, 'contrast'), 'Echo Courier: heard the phrase as a reverb tail and as discrete echoes');
   await setRange(page, 'time', 0.42); await setRange(page, 'feedback', 0.3);

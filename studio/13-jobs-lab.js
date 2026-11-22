@@ -188,20 +188,20 @@
       // ---------- the picture drives the sliders (one set of numbers) ----------
       const setKey = (k, v) => { const s = sl[k]; const lo = Number(s.input.min); const hi = Number(s.input.max); const step = Number(s.input.step); const val = Math.round(clamp(v, lo, hi) / step) * step; if (Math.abs(s.get() - val) < step / 2) return; s.set(Number(val.toFixed(3))); };
       const toSvg = (e) => { const pt = stage.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; return pt.matrixTransform(stage.getScreenCTM().inverse()); };
-      let drag = null; let held = null;
+      let drag = null; let dragId = null; let held = null;
       const bubble = h('p.its-w-bubble', { 'aria-live': 'polite' }, h('b', first + ' (talkback): '), h('span', '“' + SET.request + '”'));
       const say = (s) => { if (drag) { held = s; return; } bubble.lastChild.textContent = '“' + s + '”'; bubble.classList.remove('pop'); void bubble.offsetWidth; bubble.classList.add('pop'); };
       stage.addEventListener('touchstart', (e) => { if (drag || (e.target.closest && e.target.closest('.rv-wallgrip, .rv-singer, .rv-chair'))) e.preventDefault(); }, { passive: false });
       stage.addEventListener('pointerdown', (e) => {
         const g = e.target.closest('.rv-wallgrip, .rv-singer, .rv-chair');
         if (drag || !g) return;
-        drag = g.classList.contains('rv-wallgrip') ? 'decay' : g.classList.contains('rv-singer') ? 'predelay' : 'mix';
+        drag = g.classList.contains('rv-wallgrip') ? 'decay' : g.classList.contains('rv-singer') ? 'predelay' : 'mix'; dragId = e.pointerId;
         stage.classList.add('dragging');
         try { stage.setPointerCapture(e.pointerId); } catch (err) { /* capture is optional */ }
         e.preventDefault();
       });
       stage.addEventListener('pointermove', (e) => {
-        if (!drag) return;
+        if (!drag || e.pointerId !== dragId) return;
         const x = toSvg(e).x;
         if (drag === 'decay') setKey('decay', 0.2 + (x - 230) / 630 * 5.8);
         else if (drag === 'predelay') setKey('predelay', (x - 90) / travel() * 0.15);
@@ -293,7 +293,7 @@
   };
 
   S.defineJob({
-    id: 'echo', room: 'lab', artist: 'rocco', title: 'Echo Courier', variants: 2,
+    id: 'echo', room: 'lab', artist: 'rocco', title: 'Echo Courier', variants: 2, scene: true,
     request: 'I want my echo to answer my first line — but it can\'t step on the next one.',
     requestFor: (v) => (v % 2 ? 'Give me an old rockabilly slapback: one quick repeat that makes my voice sound fat. No long trail.' : 'I want my echo to answer my first line — but it can\'t step on the next one.'),
     thanksFor: (v) => (v % 2 ? 'That slap! Straight out of a 1950s radio. Love it.' : 'The echo answers me and gets out of the way. That\'s the hook!'),
@@ -303,8 +303,8 @@
       { id: 'answer', text: v % 2 ? 'Set a slapback: one quick repeat (80–160 ms), almost no feedback' : 'Set echoes that answer line 1 and die away before line 2' },
     ],
     hints: [
-      'The timeline shows line 1, the gap, and line 2. Each box after line 1 is one echo; red boxes are stepping on line 2.',
-      '**Delay time** sets how far apart the repeats are. **Feedback** sets how many repeats you get.',
+      'The song road at the bottom of the picture shows line 1, the gap, and line 2. Each small box is one echo; red boxes are stepping on line 2.',
+      '**Delay time** sets how far apart the repeats are (drag the cliff farther away). **Feedback** sets how many repeats you get (drag the top of the cliff: taller sends more back).',
       'If the echoes run into line 2, use a shorter delay time or less feedback. Too short (under about 90 ms) and they blur instead of answering.',
     ],
     reed: [
@@ -323,7 +323,7 @@
         if (mode === 'reverb') fx = A.fx.reverb(ctx, { decay: 2.2, predelay: 0.02, damp: 0.4, mix: 0.5 });
         else fx = A.fx.delay(ctx, st);
         s.connect(fx.input);
-        return { out: fx.out, sources: [s], dur: s.buffer.duration + (mode === 'reverb' ? 2 : 0), set: fx.set };
+        return { out: fx.out, sources: [s], dur: s.buffer.duration + (mode === 'reverb' ? 2 : 0), set: fx.set, t0, mode };
       };
       const tl = h('div.its-timeline');
       const fb = h('p.its-feedback', { 'aria-live': 'polite' });
@@ -339,7 +339,7 @@
         tl.replaceChildren(svg(`<svg viewBox="0 0 ${W} 92" role="img" aria-label="Echo timeline: ${m.audible.length} audible repeats${m.covers ? ', some covering line 2' : ''}">${g}</svg>`));
         return m;
       }
-      const upd = (k) => (v) => { st[k] = v; if (p.graph && p.graph.set) p.graph.set({ [k]: v }); drawTimeline(); };
+      const upd = (k) => (v) => { st[k] = v; if (p.graph && p.graph.set) p.graph.set({ [k]: v }); drawScene(); react(); };
       const sl = [
         ui.slider({ key: 'time', label: 'Delay time', min: 0.04, max: 1.2, step: 0.01, value: st.time, fmt: (v) => Math.round(v * 1000) + ' ms', onInput: upd('time') }),
         ui.slider({ key: 'feedback', label: 'Feedback (repeats)', min: 0, max: 0.9, step: 0.05, value: st.feedback, fmt: (v) => Math.round(v * 100) + '%', onInput: upd('feedback') }),
@@ -358,12 +358,158 @@
         else fb.textContent = 'Rocco: “Not yet.” ' + (!m.discrete ? 'At that delay time the repeats blur together — it sounds like a doubled voice, not an answer. ' : '') + (m.covers ? 'The echoes are still going when line 2 starts. ' : '') + (!m.answers && m.discrete ? 'I can\'t hear the echo answer in the gap — it needs to come after line 1 ends. ' : '') + (!m.audible.length ? 'Turn the echo up so we can hear it. ' : '');
       };
       drawTimeline();
-      api.el.appendChild(h('div.its-panel',
-        h('div.row', ui.playBtn('Play with echo', p, build('echo'), { onPlay: () => { played.echo = true; api.goal('try'); if (played.rev) api.goal('contrast'); } }),
-          h('button.btn.listen', { type: 'button', id: 'its-echo-vs-reverb', onclick: () => { p.play(build('reverb')); played.rev = true; if (played.echo) api.goal('contrast'); fb.textContent = 'That\'s a reverb tail: a smooth wash, no separate repeats. Now play it with echo again.'; } }, '▶ Same phrase as a reverb tail')),
-        tl, h('p.small.its-muted', 'Orange: line 1 · blue: line 2 · small boxes: echoes (red = stepping on line 2, faded = too quiet to notice).'),
-        sl.map((s) => s.el),
-        h('button.btn.primary', { type: 'button', id: 'its-echo-send', onclick: send }, 'Send these echoes to Rocco'), fb));
+
+      // ---------- the canyon: Rocco calls, the far cliff answers ----------
+      // Cliff distance = delay time (a longer trip there and back), cliff height = feedback (a taller cliff sends more back).
+      const who = S.PEOPLE.rocco;
+      const GROUND = 220; const MOUTH = [100, 80];
+      const cliffX = () => 200 + (st.time - 0.04) / 1.16 * 620;   // 200 .. 820
+      const cliffH = () => 40 + st.feedback / 0.9 * 150;          // 40 .. 190
+      const RD = { x0: 40, w: 820, T: 6.5 };
+      const rx = (t) => RD.x0 + clamp(t / RD.T, 0, 1) * RD.w;
+      const stage = S.svg(`<svg class="its-w-stage its-ec" viewBox="0 0 900 340" role="application" tabindex="0" aria-label="Rocco calls across a canyon and the cliff answers. Left and right arrows move the cliff (delay time); up and down change its height (feedback: how many repeats); plus and minus change the echo level.">
+        <rect width="900" height="${GROUND}" fill="#2E2A55"/>
+        <rect y="${GROUND}" width="900" height="${340 - GROUND}" fill="#1B1838"/>
+        <path d="M0 ${GROUND} V150 Q60 138 150 150 V${GROUND} Z" fill="#6B4A35" stroke="#121129" stroke-width="3"/>
+        <g class="ec-rocco" transform="translate(46 48) scale(0.6)">${ui.figure(who.look)}</g>
+        <path class="ec-path"/>
+        <g class="ec-dots"></g><g class="ec-heard"></g>
+        <path class="ec-rock"/>
+        <g class="ec-grip"><circle r="14"/><path d="M0 -7 L-5 -2 M0 -7 L5 -2 M0 7 L-5 2 M0 7 L5 2" stroke="#1B1838" stroke-width="3" stroke-linecap="round"/></g>
+        <text class="ec-dist ec-small" text-anchor="middle"></text>
+        <text class="ec-reps ec-small" text-anchor="middle"></text>
+        <text x="40" y="242" class="ec-small">THE SONG, LEFT TO RIGHT</text>
+        <g class="ec-road"></g>
+        <line class="ec-head" y1="248" y2="334"/>
+        <g class="its-w-point" opacity="0"><circle r="34" fill="none" stroke="#FFD166" stroke-width="5" stroke-dasharray="8 6"/><path d="M0 -60 L-10 -44 L10 -44Z" fill="#FFD166"/></g>
+      </svg>`);
+      const pointer = stage.querySelector('.its-w-point');
+      const q = (s) => stage.querySelector(s);
+      let model = S.echoModel(st.time, st.feedback, st.mix);
+      function drawScene() {
+        model = S.echoModel(st.time, st.feedback, st.mix);
+        const x = cliffX(); const ch = cliffH();
+        q('.ec-rock').setAttribute('d', `M${x.toFixed(1)} ${GROUND} V${(GROUND - ch).toFixed(1)} Q${(x + 30).toFixed(1)} ${(GROUND - ch - 16).toFixed(1)} ${(x + 70).toFixed(1)} ${(GROUND - ch + 6).toFixed(1)} L${(x + 80).toFixed(1)} ${GROUND} Z`);
+        q('.ec-grip').setAttribute('transform', `translate(${x.toFixed(1)} ${(GROUND - ch).toFixed(1)})`);
+        q('.ec-path').setAttribute('d', `M${MOUTH[0]} ${MOUTH[1]} H${x.toFixed(1)}`);
+        const d = q('.ec-dist'); d.setAttribute('x', ((MOUTH[0] + x) / 2).toFixed(1)); d.setAttribute('y', MOUTH[1] - 10); d.textContent = Math.round(st.time * 1000) + ' ms there and back';
+        const r = q('.ec-reps'); r.setAttribute('x', (x + 40).toFixed(1)); r.setAttribute('y', Math.max(16, GROUND - ch - 22).toFixed(1));
+        r.textContent = model.audible.length === 1 ? '1 repeat you can hear' : model.audible.length + ' repeats you can hear';
+        let g = `<rect x="${rx(model.p0).toFixed(1)}" y="250" width="${(rx(model.e) - rx(model.p0)).toFixed(1)}" height="24" rx="4" class="ec-l1"/><text x="${(rx(model.p0) + 5).toFixed(1)}" y="267" class="ec-ltxt">line 1</text>`;
+        g += `<rect x="${rx(model.s).toFixed(1)}" y="250" width="${(rx(model.s2) - rx(model.s)).toFixed(1)}" height="24" rx="4" class="ec-l2"/><text x="${(rx(model.s) + 5).toFixed(1)}" y="267" class="ec-ltxt">line 2</text>`;
+        model.copies.slice(0, 18).forEach((c, i) => {
+          const bad = c.audible && c.t0 < model.s2 && c.t1 > model.s + 0.05;
+          g += `<rect class="ec-copy${bad ? ' bad' : ''}${c.audible ? '' : ' faint'}" data-n="${c.n}" x="${rx(c.t0).toFixed(1)}" y="${282 + (i % 3) * 16}" width="${Math.max(3, rx(c.t1) - rx(c.t0)).toFixed(1)}" height="12" rx="3" style="opacity:${clamp(c.amp * 1.4, 0.15, 1).toFixed(2)}"/>`;
+        });
+        q('.ec-road').innerHTML = g;
+        stage.classList.toggle('covers', model.covers);
+      }
+      // While the echo plays: a dot flies to the cliff and back for each repeat; rings at Rocco's ear when it lands.
+      ui.live(() => {
+        const gr = p.graph; const now = A.ctx ? A.ctx.currentTime : 0;
+        const live = p.playing && gr && gr.t0 !== undefined;
+        const t = live ? now - gr.t0 : -1;
+        const echo = live && gr.mode === 'echo';
+        const x = cliffX(); let dots = ''; let heard = '';
+        if (echo) {
+          model.copies.forEach((c) => {
+            const f = (t - (c.t0 - st.time)) / st.time;
+            if (f >= 0 && f < 1) { const px = f < 0.5 ? MOUTH[0] + (x - MOUTH[0]) * f * 2 : x - (x - MOUTH[0]) * (f - 0.5) * 2; dots += `<circle cx="${px.toFixed(1)}" cy="${MOUTH[1]}" r="7" style="opacity:${clamp(c.amp * 1.5, 0.2, 1).toFixed(2)}"/>`; }
+            if (t >= c.t0 && t <= c.t1) heard += `<circle cx="${MOUTH[0] - 20}" cy="${MOUTH[1]}" r="${(16 + (t - c.t0) * 30).toFixed(0)}" style="opacity:${clamp(c.amp * 1.5, 0.15, 1).toFixed(2)}"/>`;
+          });
+        }
+        q('.ec-dots').innerHTML = dots; q('.ec-heard').innerHTML = heard;
+        stage.classList.toggle('singing', Boolean(live && ((t >= model.p0 && t <= model.e) || (t >= model.s && t <= model.s2))));
+        stage.classList.toggle('rolling', Boolean(live));
+        stage.classList.toggle('washing', Boolean(live && gr.mode === 'reverb'));
+        const hd = q('.ec-head');
+        if (live && t >= 0 && t <= RD.T) { hd.setAttribute('x1', rx(t).toFixed(1)); hd.setAttribute('x2', rx(t).toFixed(1)); hd.style.opacity = '1'; } else hd.style.opacity = '0';
+      });
+
+      // ---------- the picture drives the sliders (one set of numbers) ----------
+      const SL = { time: sl[0], feedback: sl[1], mix: sl[2] };
+      const setKey = (k, v) => { const s = SL[k]; const lo = Number(s.input.min); const hi = Number(s.input.max); const step = Number(s.input.step); const val = Math.round(clamp(v, lo, hi) / step) * step; if (Math.abs(s.get() - val) < step / 2) return; s.set(Number(val.toFixed(3))); };
+      const toSvg = (e) => { const pt = stage.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; return pt.matrixTransform(stage.getScreenCTM().inverse()); };
+      let drag = null; let dragId = null; let held = null;
+      const bubble = h('p.its-w-bubble', { 'aria-live': 'polite' }, h('b', 'Rocco (talkback): '), h('span', '“' + (slap ? 'Give me an old rockabilly slapback: one quick repeat that makes my voice sound fat. No long trail.' : 'I want my echo to answer my first line, but it can\'t step on the next one.') + '”'));
+      const say = (s) => { if (drag) { held = s; return; } bubble.lastChild.textContent = '“' + s + '”'; bubble.classList.remove('pop'); void bubble.offsetWidth; bubble.classList.add('pop'); };
+      stage.addEventListener('touchstart', (e) => { if (drag || (e.target.closest && e.target.closest('.ec-grip, .ec-rock'))) e.preventDefault(); }, { passive: false });
+      stage.addEventListener('pointerdown', (e) => {
+        const g = e.target.closest('.ec-grip, .ec-rock');
+        if (drag || !g) return;
+        drag = g.classList.contains('ec-grip') ? 'grip' : 'rock'; dragId = e.pointerId;
+        stage.classList.add('dragging');
+        try { stage.setPointerCapture(e.pointerId); } catch (err) { /* capture is optional */ }
+        e.preventDefault();
+      });
+      stage.addEventListener('pointermove', (e) => {
+        if (!drag || e.pointerId !== dragId) return;
+        const pt = toSvg(e);
+        if (drag === 'rock') setKey('time', 0.04 + (pt.x - 200) / 620 * 1.16);
+        else setKey('feedback', (GROUND - pt.y - 40) / 150 * 0.9);
+      });
+      const endDrag = () => { if (!drag) return; drag = null; stage.classList.remove('dragging'); if (held) { say(held); held = null; } };
+      stage.addEventListener('pointercancel', endDrag);
+      window.addEventListener('pointerup', endDrag);
+      ui.onLeave(() => window.removeEventListener('pointerup', endDrag));
+      stage.addEventListener('keydown', (e) => {
+        const k = { ArrowLeft: ['time', -0.02], ArrowRight: ['time', 0.02], ArrowUp: ['feedback', 0.05], ArrowDown: ['feedback', -0.05], '+': ['mix', 0.05], '=': ['mix', 0.05], '-': ['mix', -0.05] }[e.key];
+        if (k) { e.preventDefault(); setKey(k[0], st[k[0]] + k[1]); }
+      });
+
+      // ---------- Rocco hears what you did ----------
+      const slapOk = () => st.time >= 0.08 && st.time <= 0.16 && st.feedback <= 0.15 && st.mix >= 0.3;
+      const verdict = () => {
+        if (slap) return slapOk() ? 'slap' : st.time < 0.08 ? 'blur' : st.time > 0.16 ? 'answer' : st.feedback > 0.15 ? 'trail' : 'quiet';
+        return model.ok ? 'ok' : !model.audible.length ? 'quiet' : !model.discrete ? 'blur' : model.covers ? 'covers' : 'hidden';
+      };
+      const LINES = {
+        slap: 'That\'s the slap! Straight off an old radio.', ok: 'Yes! It answers me, then gets out of the way.',
+        blur: 'That just sounds like two of me singing at once.', answer: 'Now it\'s a separate answer, not a slap. Bring the cliff closer.',
+        trail: 'It keeps on bouncing. A slap is just one repeat: lower the cliff.', quiet: 'I can barely hear an echo. Turn it up.',
+        covers: 'Hey, the echo is stepping on my second line!', hidden: 'The echo hides inside my line. It needs to land in the gap.',
+      };
+      let was = verdict();
+      const react = () => { const v = verdict(); if (v !== was) say(LINES[v]); was = v; };
+
+      // ---------- Benny points at the next useful thing ----------
+      const playBtn = ui.playBtn('Play with echo', p, build('echo'), { onPlay: () => { played.echo = true; api.goal('try'); if (played.rev) api.goal('contrast'); } });
+      const revBtn = h('button.btn.listen', { type: 'button', id: 'its-echo-vs-reverb', onclick: () => { p.play(build('reverb')); played.rev = true; if (played.echo) api.goal('contrast'); fb.textContent = 'That\'s a reverb tail: a smooth wash, no separate repeats. Now play it with echo again.'; say('Hear that? One big smear. No repeats at all.'); } }, '▶ Same phrase as a reverb tail');
+      const sendBtn = h('button.btn.primary', { type: 'button', id: 'its-echo-send', onclick: () => { send(); say(api.met('answer') ? LINES[slap ? 'slap' : 'ok'] : 'Not yet. ' + LINES[verdict()]); } }, 'Send these echoes to Rocco');
+      const bennyBox = h('div.its-w-benny', { 'aria-live': 'polite' });
+      const tip = () => {
+        if (!api.met('try')) return { btn: playBtn, text: 'Press Play with echo. Watch the dots fly to the cliff and back: each one is a repeat.' };
+        if (!api.met('contrast')) return { btn: revBtn, text: 'Now hear the same phrase as a reverb tail. Echoes are separate repeats; reverb is a smooth wash.' };
+        if (!api.met('answer')) {
+          const v = verdict();
+          if (v === 'ok' || v === 'slap') return { btn: sendBtn, text: 'That sounds right. Send it to Rocco!' };
+          const at = [cliffX(), GROUND - cliffH()];
+          const how = { blur: 'Move the cliff farther away so the repeats come later.', answer: 'Bring the cliff closer: a slapback is 80 to 160 ms.', trail: 'Drag the handle on top of the cliff down: a lower cliff sends back fewer repeats.', quiet: 'Turn up the Echo level so the repeats can be heard.', covers: 'Bring the cliff closer or lower it, so the repeats are done before line 2 (red boxes on the song road).', hidden: 'Move the cliff farther away so the repeat lands in the gap after line 1.' }[v];
+          return { at: v === 'quiet' ? null : at, btn: v === 'quiet' ? SL.mix.el : null, text: how };
+        }
+        return { text: 'Rocco has his echo. Wrap the session!' };
+      };
+      const benny = h('button.btn', { type: 'button', id: 'its-benny', onclick: () => {
+        const t = tip();
+        S.clear(bennyBox).appendChild(ui.say('benny', t.text));
+        api.el.querySelectorAll('.its-pulse').forEach((b) => b.classList.remove('its-pulse'));
+        if (t.btn) t.btn.classList.add('its-pulse');
+        if (t.at) {
+          pointer.setAttribute('transform', `translate(${t.at[0].toFixed(0)} ${t.at[1].toFixed(0)})`);
+          pointer.setAttribute('opacity', '1');
+          setTimeout(() => pointer.setAttribute('opacity', '0'), 3500);
+        }
+      } }, '💬 Benny, what should I look at?');
+
+      drawScene();
+      api.el.appendChild(h('div.its-world', { id: 'its-world' },
+        bubble,
+        h('div.its-w-stagewrap', stage),
+        h('div.row.its-w-controls', playBtn, revBtn, benny),
+        bennyBox,
+        h('div.its-w-panel',
+          h('p.small.its-muted', 'On the song road: orange is line 1, blue is line 2, small boxes are the echoes (red = stepping on line 2, faded = too quiet to notice).'),
+          sl.map((s) => s.el), sendBtn, fb)));
     },
   });
 

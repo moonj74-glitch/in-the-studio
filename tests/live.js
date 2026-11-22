@@ -483,6 +483,74 @@ async function open(p, prof, variant) {
   log(tdk >= 3.5 && ry1 === ry0 && tst === 0.15 && ovRv <= 0, 'Touch: a finger drags the far wall without scrolling the page; tapping stone sets the tone; no sideways scrolling', `decay ${tdk} scroll ${ry0}->${ry1} damp ${tst} overflow ${ovRv}`);
   await ctx.close();
 
+  // ================= Echo Courier: the canyon and the song road =================
+  const openEC = async (pg, prof, variant) => {
+    await pg.goto(BASE + '?profile=' + prof);
+    await pg.click('#h-create'); await pg.click('#h-go-studio');
+    await pg.evaluate((v) => { const S = RC.studio; S.save.finishJob(S.slice, 'first'); for (let i = 0; i < v; i++) S.save.finishJob(S.slice, 'echo'); S.go('job', 'echo'); }, variant);
+    await pg.waitForSelector('.its-ec');
+    await pg.$eval('.its-ec', (el) => el.scrollIntoView({ block: 'center' }));
+  };
+  const ecAt = async (pg, x, y) => { const s = await (await pg.$('.its-ec')).boundingBox(); return [s.x + s.width * x / 900, s.y + s.height * y / 340]; };
+  const badCopies = (pg) => pg.$$eval('.its-ec .ec-copy.bad', (c) => c.length);
+
+  // ---------------- Mouse ----------------
+  ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+  await openEC(p, 'EM' + Date.now().toString(36), 0);
+  const bad0 = await badCopies(p);
+  log(bad0 > 0 && /answer my first line/.test(await bub(p)), 'Echo Courier opens in the canyon: the far cliff sends echoes that land on line 2 (red on the song road)', `bad ${bad0}`);
+  await p.click('.its-w-controls button:first-child');
+  const dots = await p.waitForFunction(() => document.querySelectorAll('.its-ec .ec-dots circle').length > 0, null, { timeout: 4000 }).then(() => true, () => false);
+  const singing = await p.waitForSelector('.its-ec.singing', { timeout: 3000 }).then(() => true, () => false);
+  log(dots && singing && await met(p, 'try'), 'Playing: Rocco sings and a dot flies to the cliff and back for each repeat', `dots ${dots} sing ${singing}`);
+  {
+    const [rx0, ry0] = await center(p, '.its-ec .ec-rock'); const [tx] = await ecAt(p, 403, 0);
+    await p.mouse.move(rx0, ry0); await p.mouse.down(); await p.mouse.move(tx, ry0, { steps: 10 }); await p.mouse.up(); await sleep(200);
+    const [gx, gy] = await center(p, '.ec-grip circle'); const [, ty] = await ecAt(p, 0, 130);
+    await p.mouse.move(gx, gy); await p.mouse.down(); await p.mouse.move(gx + 25, ty, { steps: 10 }); await p.mouse.up(); await sleep(200);
+  }
+  const et = await val(p, 'time'); const ef = await val(p, 'feedback');
+  log(Math.abs(et - 0.42) <= 0.03 && Math.abs(ef - 0.3) <= 0.06 && await badCopies(p) === 0 && /answers me/.test(await bub(p)), 'Dragging the cliff closer (delay) and its handle down (repeats; sideways wobble ignored): the song road clears and Rocco hears his answer', `time ${et} feedback ${ef}`);
+  await p.click('#its-echo-vs-reverb'); await sleep(200);
+  log(await met(p, 'contrast') && /smear/.test(await bub(p)), 'The same phrase as a reverb tail: one smear, no repeats');
+  await p.click('#its-echo-send'); await p.click('#its-benny');
+  log(await met(p, 'answer') && /Wrap the session/.test(await p.textContent('.its-w-benny')), 'Sending the echoes: met; Benny says wrap');
+  await p.locator('.its-world').screenshot({ path: path.join(OUT, 'echo-desktop.png') });
+  await ctx.close();
+
+  // ---------------- Keyboard only (replay: the slapback) ----------------
+  ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+  await openEC(p, 'EK' + Date.now().toString(36), 1);
+  const slapAsk = /slapback/.test(await bub(p));
+  await p.focus('.its-w-controls button:first-child'); await p.keyboard.press('Enter'); await sleep(300);
+  await p.focus('#its-echo-vs-reverb'); await p.keyboard.press('Enter'); await sleep(200);
+  await p.focus('.its-ec');
+  for (let i = 0; i < 49; i++) await p.keyboard.press('ArrowLeft');
+  for (let i = 0; i < 12; i++) await p.keyboard.press('ArrowDown');
+  const ks = [await val(p, 'time'), await val(p, 'feedback'), await val(p, 'mix')].join(' ');
+  const slapSaid = /slap!/.test(await bub(p));
+  await p.focus('#its-echo-send'); await p.keyboard.press('Enter');
+  log(slapAsk && slapSaid && await met(p, 'try') && await met(p, 'contrast') && await met(p, 'answer'), 'Keyboard only: the slapback replay; arrows bring the cliff close and low, Rocco hears the slap', `values ${ks}`);
+  await ctx.close();
+
+  // ---------------- Touch (iPhone 12 emulation) ----------------
+  ctx = await b.newContext(devices['iPhone 12']);
+  p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+  await openEC(p, 'ET' + Date.now().toString(36), 0);
+  const cdp4 = await ctx.newCDPSession(p);
+  const touch4 = (type, x, y) => cdp4.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  const [rkx, rky] = await center(p, '.its-ec .ec-rock'); const [rtx] = await ecAt(p, 403 + 40, 0);
+  const ey0 = await p.evaluate(() => scrollY);
+  await touch4('touchStart', rkx, rky); for (let i = 1; i <= 10; i++) await touch4('touchMove', rkx + (rtx - rkx) * i / 10, rky); await touch4('touchEnd'); await sleep(200);
+  const tt4 = await val(p, 'time'); const ey1 = await p.evaluate(() => scrollY);
+  await p.tap('.its-w-controls button:first-child'); await sleep(300);
+  const ovE = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await p.screenshot({ path: path.join(OUT, 'echo-phone.png'), fullPage: true });
+  log(tt4 < 0.8 && ey1 === ey0 && await met(p, 'try') && ovE <= 0, 'Touch: a finger drags the cliff closer without scrolling the page; Play by tap; no sideways scrolling', `time ${tt4} scroll ${ey0}->${ey1} overflow ${ovE}`);
+  await ctx.close();
+
   await b.close();
 
   log(errs.length === 0, 'No page errors' + (errs.length ? ': ' + errs.join('; ') : ''));

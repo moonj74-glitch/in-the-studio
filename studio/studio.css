@@ -643,3 +643,18 @@ svg .fig-eyes { transform-box: fill-box; transform-origin: center; animation: it
 .its-rv:focus-visible { outline: 3px solid #FFD166; outline-offset: 2px; }
 .its-rv.dragging { cursor: grabbing; }
 .reduce-motion .its-rv *, .reduce-motion .its-rv { animation: none !important; transition: none !important; }
+/* Echo Courier: the canyon and the song road */
+.its-ec .ec-rock { fill: #8E7A6B; stroke: #121129; stroke-width: 4; cursor: ew-resize; }
+.its-ec .ec-grip { cursor: ns-resize; } .its-ec .ec-grip circle { fill: #FFD166; stroke: #121129; stroke-width: 3; }
+.its-ec .ec-path { fill: none; stroke: #B4B0DA; stroke-width: 2; stroke-dasharray: 4 6; opacity: 0.6; }
+.its-ec .ec-dots circle { fill: #FFD166; }
+.its-ec .ec-heard circle { fill: none; stroke: #FFD166; stroke-width: 3; }
+.its-ec .ec-small, .its-ec .ec-ltxt { font-family: var(--display); font-size: 12px; fill: #E4E2F7; paint-order: stroke; stroke: #1B1838; stroke-width: 3px; pointer-events: none; }
+.its-ec .ec-l1 { fill: #FFB347; } .its-ec .ec-l2 { fill: #6FA8FF; }
+.its-ec .ec-copy { fill: #B98CFF; } .its-ec .ec-copy.bad { fill: #E5383B; } .its-ec .ec-copy.faint { fill: #8E8BC4; }
+.its-ec .ec-head { stroke: #fff; stroke-width: 2.5; opacity: 0; pointer-events: none; }
+.its-ec.singing .ec-rocco > g { animation: its-breathe 0.5s ease-in-out infinite; }
+.its-ec.washing { filter: saturate(0.6); }
+.its-ec:focus-visible { outline: 3px solid #FFD166; outline-offset: 2px; }
+.its-ec.dragging { cursor: grabbing; }
+.reduce-motion .its-ec *, .reduce-motion .its-ec { animation: none !important; transition: none !important; }
