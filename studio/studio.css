@@ -658,3 +658,30 @@ svg .fig-eyes { transform-box: fill-box; transform-origin: center; animation: it
 .its-ec:focus-visible { outline: 3px solid #FFD166; outline-offset: 2px; }
 .its-ec.dragging { cursor: grabbing; }
 .reduce-motion .its-ec *, .reduce-motion .its-ec { animation: none !important; transition: none !important; }
+/* Compression Coach: the line-up, the ceiling, the squash lever, one word up close */
+.its-cc .cc-ghost { fill: none; stroke: #8E8BC4; stroke-width: 2; stroke-dasharray: 5 4; }
+.its-cc .cc-bar { fill: #6FA8FF; transition: y 0.25s, height 0.25s; }
+.its-cc .cc-bar.on { fill: #FFD166; }
+.its-cc .cc-lab, .its-cc .cc-small, .its-cc .cc-ktxt { font-family: var(--display); font-size: 12px; fill: #E4E2F7; paint-order: stroke; stroke: #1B1838; stroke-width: 3px; pointer-events: none; }
+.its-cc .cc-thr { stroke: #E5383B; stroke-width: 4; stroke-dasharray: 10 6; pointer-events: none; }
+.its-cc .cc-thrhit { fill: transparent; cursor: ns-resize; }
+.its-cc .cc-press { fill: #E5383B; opacity: 0.85; pointer-events: none; transition: y 0.06s; }
+.its-cc:not(.rolling) .cc-press { opacity: 0; }
+.its-cc .cc-brace { fill: none; stroke: #E5383B; stroke-width: 3; }
+.its-cc .cc-spread .cc-sptxt { fill: #FFB3B5; }
+.its-cc .cc-spread.ok .cc-brace { stroke: #3AD4A9; } .its-cc .cc-spread.ok .cc-sptxt { fill: #3AD4A9; }
+.its-cc .cc-track { stroke: #4F4C72; stroke-width: 10; stroke-linecap: round; cursor: ns-resize; }
+.its-cc .cc-knob { cursor: ns-resize; } .its-cc .cc-knob circle { fill: #FFD166; stroke: #121129; stroke-width: 3; }
+.its-cc .cc-ktxt { fill: #121129; stroke: none; }
+.its-cc .cc-cubg { fill: #121129; stroke: #4F4C72; stroke-width: 2; }
+.its-cc .cc-wdry { fill: none; stroke: #8E8BC4; stroke-width: 2; stroke-dasharray: 4 4; }
+.its-cc .cc-wwet { fill: none; stroke: #6FA8FF; stroke-width: 3; }
+.its-cc .cc-hline { stroke: #FFD166; stroke-width: 2; stroke-dasharray: 3 4; }
+.its-cc .cc-att, .its-cc .cc-rel { cursor: ew-resize; } .its-cc .cc-att circle, .its-cc .cc-rel circle { fill: #FFD166; stroke: #121129; stroke-width: 3; }
+.its-cc .cc-small.good { fill: #3AD4A9; } .its-cc .cc-small.bad { fill: #FFB3B5; }
+.its-cc .cc-lock { font-family: var(--display); font-size: 14px; fill: #E4E2F7; }
+.its-cc:not(.stage2) .cc-close > :not(.cc-cubg):not(.cc-lock) { opacity: 0.18; pointer-events: none; }
+.its-cc.stage2 .cc-lock { display: none; }
+.its-cc:focus-visible { outline: 3px solid #FFD166; outline-offset: 2px; }
+.reduce-motion .its-cc *, .reduce-motion .its-cc { animation: none !important; transition: none !important; }
+.its-numbers summary { cursor: pointer; font-weight: 600; margin: 8px 0; }

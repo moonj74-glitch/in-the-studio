@@ -15,7 +15,7 @@ const steps = {
     await setR(p, 'threshold', -30); await setR(p, 'ratio', 4);
     await met(p, 'even');
     await setR(p, 'attack', 0.012); await setR(p, 'release', 0.3); await p.waitForTimeout(900);
-    const miss = await p.textContent('.its-panel .its-feedback');
+    const miss = await p.textContent('#its-world .its-feedback');
     await setR(p, 'attack', 0.03); await setR(p, 'release', 0.12); await p.waitForTimeout(900);
     await seg(p, 'Hear:', 'true'); await p.waitForTimeout(200); await seg(p, 'Hear:', 'false');
     return { miss, ok: await met(p, 'listen') && await met(p, 'even') && await met(p, 'shape') && await met(p, 'compare') };

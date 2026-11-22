@@ -551,6 +551,77 @@ async function open(p, prof, variant) {
   log(tt4 < 0.8 && ey1 === ey0 && await met(p, 'try') && ovE <= 0, 'Touch: a finger drags the cliff closer without scrolling the page; Play by tap; no sideways scrolling', `time ${tt4} scroll ${ey0}->${ey1} overflow ${ovE}`);
   await ctx.close();
 
+  // ================= Compression Coach: the line-up, the ceiling and the squash lever =================
+  const openCC = async (pg, prof, variant) => {
+    await pg.goto(BASE + '?profile=' + prof);
+    await pg.click('#h-create'); await pg.click('#h-go-studio');
+    await pg.evaluate((v) => { const S = RC.studio; S.save.finishJob(S.slice, 'first'); for (let i = 0; i < v; i++) S.save.finishJob(S.slice, 'comp'); S.go('job', 'comp'); }, variant);
+    await pg.waitForSelector('.its-cc');
+    await pg.waitForFunction(() => /dB/.test(document.querySelector('.its-cc .cc-sptxt').textContent), null, { timeout: 15000 });
+    await pg.$eval('.its-cc', (el) => el.scrollIntoView({ block: 'center' }));
+  };
+  const ccAt = async (pg, x, y) => { const s = await (await pg.$('.its-cc')).boundingBox(); return [s.x + s.width * x / 900, s.y + s.height * y / 340]; };
+  const ccDrag = async (pg, sel, sx, sy) => { await pg.$eval('.its-cc', (el) => el.scrollIntoView({ block: 'center' })); const [x, y] = await center(pg, sel); const [tx, ty] = await ccAt(pg, sx, sy); await pg.mouse.move(x, y); await pg.mouse.down(); await pg.mouse.move(sx === null ? x : tx, sy === null ? y : ty, { steps: 10 }); await pg.mouse.up(); await sleep(150); };
+  const cc = (pg, cls) => pg.$eval('.its-cc', (s, c) => s.classList.contains(c), cls);
+
+  // ---------------- Mouse ----------------
+  ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+  await openCC(p, 'CM' + Date.now().toString(36), 0);
+  const sp0 = await p.textContent('.its-cc .cc-sptxt');
+  log(parseFloat(sp0) > 6 && !(await cc(p, 'stage2')) && /jump out/.test(await bub(p)), 'Compression Coach opens on four uneven bars, a ceiling at the top and the lever at gentle; stage 2 is locked', `spread ${sp0}`);
+  await p.click('.its-w-controls button:first-child');
+  const lit = await p.waitForSelector('.its-cc .cc-bar.on', { timeout: 4000 }).then(() => true, () => false);
+  await p.click('[role=radiogroup][aria-label="Hear:"] [data-value="true"]'); await sleep(200); await p.click('[role=radiogroup][aria-label="Hear:"] [data-value="false"]');
+  log(lit && await met(p, 'listen'), 'Playing: each bar lights up as its line plays; Compressed and Bypass both heard');
+  await ccDrag(p, '.cc-thrhit', null, 204);
+  await ccDrag(p, '.cc-knob circle', null, 248);
+  const cth = await val(p, 'threshold'); const crt = await val(p, 'ratio');
+  const evened = await p.waitForSelector('.its-cc.stage2', { timeout: 15000 }).then(() => true, () => false);
+  log(evened && Math.abs(cth + 30) <= 1 && Math.abs(crt - 4) <= 0.5 && await met(p, 'even') && /every line sits/.test(await bub(p)) && await p.$eval('.its-cc .cc-spread', (e) => e.classList.contains('ok')), 'Dragging the ceiling down and the lever up evens the bars; the bracket turns green and stage 2 opens', `threshold ${cth} ratio ${crt}`);
+  const press = await p.$eval('.its-cc .cc-press', (e) => getComputedStyle(e).opacity);
+  await ccDrag(p, '.cc-att circle', 614, null);
+  const cat = await val(p, 'attack');
+  const shaped = await met(p, 'shape', 15000);
+  log(cat >= 0.01 && cat <= 0.03 && shaped && /Crisp/.test(await bub(p)), 'Dragging the attack handle right lets the word start through; Lila says crisp', `attack ${cat}`);
+  await p.click('[role=radiogroup][aria-label="Hear:"] [data-value="true"]'); await sleep(200); await p.click('[role=radiogroup][aria-label="Hear:"] [data-value="false"]');
+  await p.click('#its-benny');
+  log(Number(press) > 0.5 && await met(p, 'compare') && /Wrap the session/.test(await p.textContent('.its-w-benny')), 'While it plays the lid presses on the ceiling; comparing with the bypass is met; Benny says wrap', `press ${press}`);
+  await p.locator('.its-world').screenshot({ path: path.join(OUT, 'comp-desktop.png') });
+  await ctx.close();
+
+  // ---------------- Keyboard only (replay: Mara, punchy) ----------------
+  ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+  await openCC(p, 'CK' + Date.now().toString(36), 1);
+  const maraAsk = /punchy/.test(await bub(p));
+  await p.focus('.its-cc');
+  for (let i = 0; i < 30; i++) await p.keyboard.press('ArrowDown');
+  for (let i = 0; i < 6; i++) await p.keyboard.press('ArrowRight');
+  const k2 = await p.waitForSelector('.its-cc.stage2', { timeout: 15000 }).then(() => true, () => false);
+  await p.focus('.its-cc');
+  for (let i = 0; i < 9; i++) await p.keyboard.press('PageUp');
+  for (let i = 0; i < 5; i++) await p.keyboard.press('-');
+  const kv3 = [await val(p, 'threshold'), await val(p, 'ratio'), await val(p, 'attack'), await val(p, 'release')].join(' ');
+  log(maraAsk && k2 && await met(p, 'even') && await met(p, 'shape', 15000), 'Keyboard only: Mara\'s punchy replay; arrows move the ceiling and lever, Page Up and minus set attack and release', `values ${kv3}`);
+  await ctx.close();
+
+  // ---------------- Touch (iPhone 12 emulation) ----------------
+  ctx = await b.newContext(devices['iPhone 12']);
+  p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+  await openCC(p, 'CT' + Date.now().toString(36), 0);
+  const cdp5 = await ctx.newCDPSession(p);
+  const touch5 = (type, x, y) => cdp5.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  const [thx, thy] = await center(p, '.cc-thrhit'); const [, tty] = await ccAt(p, 0, 204);
+  const cy0 = await p.evaluate(() => scrollY);
+  await touch5('touchStart', thx, thy); for (let i = 1; i <= 10; i++) await touch5('touchMove', thx, thy + (tty - thy) * i / 10); await touch5('touchEnd'); await sleep(200);
+  const tth = await val(p, 'threshold'); const cy1 = await p.evaluate(() => scrollY);
+  await p.tap('.its-w-controls button:first-child'); await sleep(300);
+  const ovC = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await p.screenshot({ path: path.join(OUT, 'comp-phone.png'), fullPage: true });
+  log(tth <= -25 && cy1 === cy0 && ovC <= 0, 'Touch: a finger drags the ceiling down without scrolling the page; Play by tap; no sideways scrolling', `threshold ${tth} scroll ${cy0}->${cy1} overflow ${ovC}`);
+  await ctx.close();
+
   await b.close();
 
   log(errs.length === 0, 'No page errors' + (errs.length ? ': ' + errs.join('; ') : ''));

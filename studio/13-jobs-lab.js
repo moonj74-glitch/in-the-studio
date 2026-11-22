@@ -207,7 +207,7 @@
         else if (drag === 'predelay') setKey('predelay', (x - 90) / travel() * 0.15);
         else { const s = singerX() + 46; setKey('mix', (x - s) / Math.max(1, rightX() - 40 - s)); }
       });
-      const endDrag = () => { if (!drag) return; drag = null; stage.classList.remove('dragging'); if (held) { say(held); held = null; } };
+      const endDrag = (e) => { if (!drag || (e && e.pointerId !== dragId)) return; drag = null; stage.classList.remove('dragging'); if (held) { say(held); held = null; } };
       stage.addEventListener('pointercancel', endDrag);
       window.addEventListener('pointerup', endDrag);
       ui.onLeave(() => window.removeEventListener('pointerup', endDrag));
@@ -448,7 +448,7 @@
         if (drag === 'rock') setKey('time', 0.04 + (pt.x - 200) / 620 * 1.16);
         else setKey('feedback', (GROUND - pt.y - 40) / 150 * 0.9);
       });
-      const endDrag = () => { if (!drag) return; drag = null; stage.classList.remove('dragging'); if (held) { say(held); held = null; } };
+      const endDrag = (e) => { if (!drag || (e && e.pointerId !== dragId)) return; drag = null; stage.classList.remove('dragging'); if (held) { say(held); held = null; } };
       stage.addEventListener('pointercancel', endDrag);
       window.addEventListener('pointerup', endDrag);
       ui.onLeave(() => window.removeEventListener('pointerup', endDrag));

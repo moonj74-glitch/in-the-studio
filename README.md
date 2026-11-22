@@ -98,6 +98,13 @@ echo, red where one steps on line 2. Rocco says when it blurs, trails or lands i
 replay works the same way. The sliders follow the picture, the keyboard works on it (arrows, + and −),
 and goals and rewards are kept.
 
+**Compression Coach now shows the four lines as bars.** Drag the red ceiling down (threshold) and push
+the squash lever up (ratio) and the bars even out, with a bracket that turns green at 6 dB or less.
+While it plays, each bar lights up as its line is sung and a lid presses on the ceiling. Then stage 2
+opens one word up close: drag the attack handle to let the start of the word through and the release
+handle to let go before the next word. Lila (or Mara on replays) says when it's squashed, soft, pumping
+or right. Sliders, meters, keyboard and the numbers are all still there; goals and rewards are kept.
+
 ## New in 0.9.0: a playable Patch Wall
 
 The first session ("I can't hear myself") and Cable Crew are now played in a studio scene instead

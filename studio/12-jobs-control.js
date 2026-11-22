@@ -228,7 +228,7 @@
   // COMPRESSION COACH
   // ===========================================================================
   S.defineJob({
-    id: 'comp', room: 'control', artist: 'lila', title: 'Compression Coach', variants: 2,
+    id: 'comp', room: 'control', artist: 'lila', title: 'Compression Coach', variants: 2, scene: true,
     artistFor: (v) => (v % 2 ? 'mara' : 'lila'),
     requestFor: (v) => (v % 2 ? 'My chorus lines are all over the place. Even them out — but keep it lively and punchy, quick to bounce back.' : 'Some of my lines jump out and some disappear. Can you even it out — without squashing the life out of it?'),
     thanksFor: (v) => (v % 2 ? 'Even, punchy, alive. It jumps out of the speakers now.' : 'Every line sits right there now, and it still sounds like me.'),
@@ -240,8 +240,8 @@
       { id: 'compare', text: 'Compare against the loudness-matched bypass' },
     ],
     hints: (v) => [
-      'Lower the **threshold** until the gain-reduction meter moves on the loud lines. Then raise the **ratio** until the line levels get closer.',
-      'Watch the **line levels** chart: you want the four bars within 6 dB of each other.',
+      'Drag the **ceiling** (threshold) down until it cuts through the tall bars. Then push the **squash lever** (ratio) up until the bars get closer.',
+      'Watch the bracket next to the bars: you want the four lines within 6 dB of each other.',
             v % 2 ? 'For stage 2 (punchy): an **attack** of 20 ms or more lets each word hit before the compressor grabs it, and a **release** of 60 to 200 ms bounces back fast.' : 'For stage 2, an **attack** of 10 ms or more lets the start of each word through. A **release** between 60 and 400 ms recovers before the next word without pumping.',
     ],
     reed: [
@@ -263,7 +263,7 @@
         const s = A.src(ctx, 'uneven', A.lib.uneven, t0, { loop: !(opts && opts.once) });
         const c = A.fx.comp(ctx, Object.assign({}, st, opts && opts.force));
         s.connect(c.input);
-        const g = { out: c.out, sources: [s], dur: opts && opts.once ? DUR : 600, set: (q) => c.set(q), reduction: c.reduction };
+        const g = { out: c.out, sources: [s], dur: opts && opts.once ? DUR : 600, set: (q) => c.set(q), reduction: c.reduction, t0 };
         if (ctx === A.ctx) { g.inTap = A.tap(s); g.outTap = A.tap(c.out); }
         return g;
       };
@@ -285,6 +285,7 @@
         measured = { dl, wl, spreadD, spreadW };
         drawChart();
         evaluate();
+        drawPic(); react();
       }
       function drawChart() {
         if (!measured) return;
@@ -314,7 +315,7 @@
       }
       function checkCompare() { if (api.met('shape') && heard.on && heard.off) api.goal('compare'); }
       const remeasure = () => { clearTimeout(measureTimer); measureTimer = setTimeout(measure, 250); };
-      const upd = (k) => (v) => { st[k] = v; if (p.graph && p.graph.set) p.graph.set({ [k]: v }); remeasure(); };
+      const upd = (k) => (v) => { st[k] = v; if (p.graph && p.graph.set) p.graph.set({ [k]: v }); remeasure(); drawPic(); };
       const thr = ui.slider({ key: 'threshold', label: 'Threshold', min: -50, max: 0, step: 1, value: st.threshold, fmt: (v) => v + ' dB', onInput: upd('threshold'), zone: [-38, -18] });
       const rat = ui.slider({ key: 'ratio', label: 'Ratio', min: 1, max: 20, step: 0.5, value: st.ratio, fmt: (v) => v + ':1', onInput: upd('ratio'), zone: [2.5, 8] });
       const att = ui.slider({ key: 'attack', label: 'Attack', min: 0.001, max: 0.08, step: 0.001, value: st.attack, fmt: (v) => Math.round(v * 1000) + ' ms', onInput: upd('attack'), zone: [api.variant % 2 ? 0.02 : 0.01, 0.08] });
@@ -324,12 +325,207 @@
         st.bypass = v; if (p.graph && p.graph.set) p.graph.set({ bypass: v, matchGain: st.matchGain });
         if (p.playing) { heard[v ? 'off' : 'on'] = true; if (heard.on && heard.off) api.goal('listen'); checkCompare(); }
       });
+      // ---------- the line-up: four lines, the ceiling (threshold), the squash lever (ratio), one word up close ----------
+      const who = S.PEOPLE[api.variant % 2 ? 'mara' : 'lila']; const first = who.name.split(' ')[0];
+      const punchy = api.variant % 2 === 1;
+      const BASE = 300; const Y = (db) => BASE - clamp((db + 50) / 50, 0, 1) * 240;   // -50..0 dB → 300..60
+      const COLX = [70, 180, 290, 400]; const CW = 70;
+      const LEV = { x: 535, y0: 80, y1: 280 };                                          // 1:1 at the bottom, 20:1 at the top
+      const levY = () => LEV.y1 - (st.ratio - 1) / 19 * (LEV.y1 - LEV.y0);
+      const CU = { x0: 600, x1: 880, y: 262, T: 0.7, w0: 0.02, w1: 0.22, w2: 0.34 };    // one word (w0..w1) and the start of the next (w2)
+      const cx = (t) => CU.x0 + clamp(t / CU.T, 0, 1) * (CU.x1 - CU.x0);
+      const pic = S.svg(`<svg class="its-w-stage its-cc" viewBox="0 0 900 340" role="application" tabindex="0" aria-label="${first}'s four lines as bars, with a ceiling for the threshold and a squash lever for the ratio. Up and down arrows move the ceiling; left and right move the lever. In stage 2, Page Up and Page Down change the attack and plus and minus change the release.">
+        <rect width="900" height="340" fill="#1B1838"/>
+        <text x="270" y="28" text-anchor="middle" class="its-w-sign">${first.toUpperCase()}'S FOUR LINES</text>
+        <line x1="40" x2="500" y1="${BASE}" y2="${BASE}" stroke="#4F4C72" stroke-width="2"/>
+        ${COLX.map((x, i) => `<rect class="cc-ghost" data-i="${i}" x="${x}" width="${CW}" rx="4"/><rect class="cc-bar" data-i="${i}" x="${x}" width="${CW}" rx="4"/><text class="cc-lab" x="${x + CW / 2}" y="${BASE + 20}" text-anchor="middle">Line ${i + 1}</text>`).join('')}
+        <rect class="cc-press" x="40" width="460" y="0" height="8" rx="3"/>
+        <line class="cc-thr" x1="40" x2="500"/><rect class="cc-thrhit" x="40" width="460" height="26"/>
+        <text class="cc-thrtxt cc-small" x="44"></text>
+        <g class="cc-spread"><path class="cc-brace"/><text class="cc-sptxt cc-small"></text></g>
+        <line class="cc-track" x1="${LEV.x}" x2="${LEV.x}" y1="${LEV.y0}" y2="${LEV.y1}"/>
+        <text x="${LEV.x}" y="${LEV.y0 - 12}" text-anchor="middle" class="cc-small">SQUASH</text><text x="${LEV.x}" y="${LEV.y1 + 22}" text-anchor="middle" class="cc-small">GENTLE</text>
+        <g class="cc-knob"><circle r="17"/><text y="4" text-anchor="middle" class="cc-ktxt"></text></g>
+        <g class="cc-close">
+          <rect x="582" y="40" width="306" height="290" rx="8" class="cc-cubg"/>
+          <text x="735" y="58" text-anchor="middle" class="cc-small">STAGE 2 · ONE WORD, UP CLOSE</text>
+          <path class="cc-wdry"/><path class="cc-wwet"/>
+          <text class="cc-note1 cc-small" x="${cx(CU.w0)}" y="${CU.y + 20}"></text><text class="cc-note2 cc-small" x="${cx(CU.w2) - 4}" y="${CU.y + 38}" text-anchor="middle"></text>
+          <g class="cc-att"><line y1="0" y2="${CU.y - 98}" class="cc-hline"/><circle r="12"/><text y="-18" text-anchor="middle" class="cc-small">attack</text></g>
+          <g class="cc-rel"><line y1="0" y2="${CU.y - 98}" class="cc-hline"/><circle r="12"/><text y="-18" text-anchor="middle" class="cc-small">release</text></g>
+          <text class="cc-lock" x="735" y="180" text-anchor="middle">Opens when the lines are even</text>
+        </g>
+        <g class="its-w-point" opacity="0"><circle r="34" fill="none" stroke="#FFD166" stroke-width="5" stroke-dasharray="8 6"/><path d="M0 -60 L-10 -44 L10 -44Z" fill="#FFD166"/></g>
+      </svg>`);
+      const pointer = pic.querySelector('.its-w-point');
+      const q = (s) => pic.querySelector(s);
+      // The word close-up: a crisp start (the consonant), a vowel, then the next word. The compressor's grip grows over the
+      // attack time while the word is loud and lets go over the release time after it stops.
+      function wordCurves() {
+        const R = 0.4 * clamp((st.ratio - 1) / 5, 0, 1) * clamp((-st.threshold) / 30, 0, 1);
+        const dry = []; const wet = []; let g = 0; const dt = 0.002;
+        for (let t = 0; t <= CU.T; t += dt) {
+          const inA = t >= CU.w0 && t <= CU.w1; const inB = t >= CU.w2;
+          const start = inA ? t - CU.w0 : inB ? t - CU.w2 : 1;
+          const v = inA || inB ? (start < 0.018 ? 1 : 0.62) : 0.04;
+          if (inA || inB) g += (R - g) * (1 - Math.exp(-dt / Math.max(0.001, st.attack)));
+          else g *= Math.exp(-dt / Math.max(0.01, st.release));
+          dry.push([t, v]); wet.push([t, v * (1 - g)]);
+        }
+        return { dry, wet };
+      }
+      const pathOf = (pts) => 'M' + pts.map(([t, v]) => cx(t).toFixed(1) + ' ' + (CU.y - v * 150).toFixed(1)).join(' L');
+      function drawPic() {
+        const ty = Y(st.threshold);
+        q('.cc-thr').setAttribute('y1', ty); q('.cc-thr').setAttribute('y2', ty); q('.cc-thrhit').setAttribute('y', ty - 13);
+        const tt = q('.cc-thrtxt'); tt.setAttribute('y', Math.max(48, ty - 8)); tt.textContent = 'ceiling (threshold) ' + st.threshold + ' dB';
+        const ky = levY(); q('.cc-knob').setAttribute('transform', `translate(${LEV.x} ${ky.toFixed(1)})`); q('.cc-ktxt').textContent = (st.ratio % 1 ? st.ratio.toFixed(1) : st.ratio) + '';
+        if (measured) {
+          measured.dl.forEach((d, i) => {
+            const g = q(`.cc-ghost[data-i="${i}"]`); g.setAttribute('y', Y(d)); g.setAttribute('height', BASE - Y(d));
+            const b = q(`.cc-bar[data-i="${i}"]`); b.setAttribute('y', Y(measured.wl[i])); b.setAttribute('height', BASE - Y(measured.wl[i]));
+          });
+          const hi = Math.max(...measured.wl); const lo = Math.min(...measured.wl);
+          const ok = measured.spreadW <= 6 && st.ratio <= 10 && st.threshold >= -45; // same test as the 'even' goal
+          q('.cc-brace').setAttribute('d', `M478 ${Y(hi)} H490 V${Y(lo)} H478`);
+          const sp = q('.cc-sptxt'); sp.setAttribute('x', 494); sp.setAttribute('y', ((Y(hi) + Y(lo)) / 2 + 4).toFixed(1));
+          sp.textContent = measured.spreadW.toFixed(1) + ' dB';
+          q('.cc-spread').setAttribute('class', 'cc-spread' + (ok ? ' ok' : ''));
+        }
+        const { dry, wet } = wordCurves();
+        q('.cc-wdry').setAttribute('d', pathOf(dry)); q('.cc-wwet').setAttribute('d', pathOf(wet));
+        q('.cc-att').setAttribute('transform', `translate(${cx(CU.w0 + st.attack).toFixed(1)} 98)`);
+        q('.cc-rel').setAttribute('transform', `translate(${cx(CU.w1 + st.release).toFixed(1)} 98)`);
+        const crisp = st.attack >= (punchy ? 0.02 : 0.01);
+        q('.cc-note1').textContent = crisp ? 'word start gets through' : 'word start squashed';
+        q('.cc-note1').setAttribute('class', 'cc-note1 cc-small ' + (crisp ? 'good' : 'bad'));
+        const n2 = st.release < 0.06 ? 'lets go mid-word: pumping' : st.release > (punchy ? 0.2 : 0.4) ? 'still holding on' : 'let go in time';
+        q('.cc-note2').textContent = n2; q('.cc-note2').setAttribute('class', 'cc-note2 cc-small ' + (n2 === 'let go in time' ? 'good' : 'bad'));
+        pic.classList.toggle('stage2', stage === 2);
+      }
+      // While it plays: the line being sung lights up and the ceiling presses down by the live gain reduction.
+      ui.live(() => {
+        const gr = p.graph; const live = p.playing && gr && gr.t0 !== undefined && A.ctx;
+        const t = live ? (A.ctx.currentTime - gr.t0) % DUR : -1;
+        COLX.forEach((_, i) => q(`.cc-bar[data-i="${i}"]`).classList.toggle('on', Boolean(live && t >= lines[i][0] && t <= lines[i][1])));
+        const red = live && !st.bypass && gr.reduction ? Math.min(0, gr.reduction()) : 0;
+        q('.cc-press').setAttribute('y', (Y(st.threshold) - 8 + Math.min(36, -red * 2.5)).toFixed(1)); // the lid pushes down by the live gain reduction
+        pic.classList.toggle('rolling', Boolean(live));
+      });
+
+      // ---------- the picture drives the sliders (one set of numbers) ----------
+      const SL = { threshold: thr, ratio: rat, attack: att, release: rel };
+      const setKey = (k, v) => { const s = SL[k]; const lo = Number(s.input.min); const hi = Number(s.input.max); const step = Number(s.input.step); const val = Math.round(clamp(v, lo, hi) / step) * step; if (Math.abs(s.get() - val) < step / 2) return; s.set(Number(val.toFixed(3))); };
+      const toSvg = (e) => { const pt = pic.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; return pt.matrixTransform(pic.getScreenCTM().inverse()); };
+      let drag = null; let dragId = null; let held = null;
+      const bubble = h('p.its-w-bubble', { 'aria-live': 'polite' }, h('b', first + ' (talkback): '), h('span', '“' + (punchy ? 'My chorus lines are all over the place. Even them out, but keep it lively and punchy.' : 'Some of my lines jump out and some disappear. Can you even it out, without squashing the life out of it?') + '”'));
+      const say = (s) => { if (drag) { held = s; return; } bubble.lastChild.textContent = '“' + s + '”'; bubble.classList.remove('pop'); void bubble.offsetWidth; bubble.classList.add('pop'); };
+      const GRAB = '.cc-thrhit, .cc-thr, .cc-knob, .cc-track, .cc-att, .cc-rel';
+      pic.addEventListener('touchstart', (e) => { if (drag || (e.target.closest && e.target.closest(GRAB))) e.preventDefault(); }, { passive: false });
+      pic.addEventListener('pointerdown', (e) => {
+        const g = e.target.closest(GRAB);
+        if (drag || !g) return;
+        if ((g.closest('.cc-att') || g.closest('.cc-rel')) && stage !== 2) return;
+        drag = g.closest('.cc-att') ? 'attack' : g.closest('.cc-rel') ? 'release' : g.closest('.cc-knob') || g.classList.contains('cc-track') ? 'ratio' : 'threshold';
+        dragId = e.pointerId;
+        pic.classList.add('dragging');
+        try { pic.setPointerCapture(e.pointerId); } catch (err) { /* capture is optional */ }
+        e.preventDefault();
+        move(e);
+      });
+      const move = (e) => {
+        const pt = toSvg(e); const t = (pt.x - CU.x0) / (CU.x1 - CU.x0) * CU.T;
+        if (drag === 'threshold') setKey('threshold', (BASE - pt.y) / 240 * 50 - 50);
+        else if (drag === 'ratio') setKey('ratio', 1 + (LEV.y1 - pt.y) / (LEV.y1 - LEV.y0) * 19);
+        else if (drag === 'attack') setKey('attack', t - CU.w0);
+        else if (drag === 'release') setKey('release', t - CU.w1);
+      };
+      pic.addEventListener('pointermove', (e) => { if (drag && e.pointerId === dragId) move(e); });
+      const endDrag = (e) => { if (!drag || (e && e.pointerId !== dragId)) return; drag = null; pic.classList.remove('dragging'); if (held) { say(held); held = null; } };
+      pic.addEventListener('pointercancel', endDrag);
+      window.addEventListener('pointerup', endDrag);
+      ui.onLeave(() => { window.removeEventListener('pointerup', endDrag); clearTimeout(measureTimer); seq++; clearTimeout(tipTimer); });
+      pic.addEventListener('keydown', (e) => {
+        const k = { ArrowUp: ['threshold', 1], ArrowDown: ['threshold', -1], ArrowRight: ['ratio', 0.5], ArrowLeft: ['ratio', -0.5], PageUp: ['attack', 0.002], PageDown: ['attack', -0.002], '+': ['release', 0.01], '=': ['release', 0.01], '-': ['release', -0.01] }[e.key];
+        if (!k) return;
+        e.preventDefault();
+        if ((k[0] === 'attack' || k[0] === 'release') && stage !== 2) { fb.textContent = 'Attack and release open in stage 2, once the lines are even.'; return; }
+        setKey(k[0], st[k[0]] + k[1]);
+      });
+
+      // ---------- the artist hears what you did ----------
+      const verdict = () => {
+        if (st.ratio > 10 || st.threshold < -45) return 'squashed';
+        if (!measured) return 'wait';
+        if (measured.spreadW > 6) return st.threshold > -12 || st.ratio < 1.5 ? 'raw' : 'uneven';
+        if (stage < 2) return 'even';
+        const crisp = st.attack >= (punchy ? 0.02 : 0.01);
+        if (!crisp) return 'dull';
+        if (st.release < 0.06) return 'pump';
+        if (st.release > (punchy ? 0.2 : 0.4)) return 'hold';
+        return 'good';
+      };
+      const quiet = () => (measured ? measured.wl.indexOf(Math.min(...measured.wl)) + 1 : 2);
+      const LINES = {
+        squashed: () => 'Whoa, that\'s squashed flat. I sound like a robot.',
+        raw: () => 'Line ' + quiet() + ' still disappears.',
+        uneven: () => 'Closer! Line ' + quiet() + ' is still a bit hidden.',
+        even: () => 'Now every line sits right there!',
+        dull: () => 'The starts of my words went soft.',
+        pump: () => 'It\'s wobbling, like it\'s breathing.',
+        hold: () => 'It\'s still holding me down when the next word comes.',
+        good: () => 'Crisp, smooth, and it still sounds like me!',
+      };
+      let was = 'raw';
+      const STAGE1 = ['raw', 'uneven', 'squashed', 'wait', 'even'];
+      const react = () => { const v = verdict(); if (v !== was && LINES[v]) say((STAGE1.includes(was) && !STAGE1.includes(v) ? LINES.even() + ' ' : '') + LINES[v]()); was = v; };
+      // ---------- Benny points at the next useful thing ----------
       const reading = (fn) => () => (p.playing && p.graph && p.graph[fn] ? p.graph[fn]() : -90);
-      api.el.appendChild(h('div.its-panel',
-        h('div.row', ui.playBtn('Play the take (loops)', p, build(), { onPlay: () => { heard[st.bypass ? 'off' : 'on'] = true; if (heard.on && heard.off) api.goal('listen'); } }), bypassSeg),
-        h('div.its-meters', ui.meter('Input', reading('inTap')), ui.meter('Output', reading('outTap')), ui.meter('Gain reduction', () => (p.playing && p.graph && p.graph.reduction ? p.graph.reduction() : 0), { gr: true })),
-        h('h3', 'Stage 1 · Threshold and ratio'), thr.el, rat.el, stage2,
-        h('h3', 'Line levels (measured from a full render of the take)'), spreadOut, chart, fb));
+      const playBtn = ui.playBtn('Play the take (loops)', p, build(), { onPlay: () => { heard[st.bypass ? 'off' : 'on'] = true; if (heard.on && heard.off) api.goal('listen'); } });
+      const bennyBox = h('div.its-w-benny', { 'aria-live': 'polite' });
+      const WHERE = { threshold: () => [270, Y(st.threshold)], ratio: () => [LEV.x, levY()], attack: () => [cx(CU.w0 + st.attack), 98], release: () => [cx(CU.w1 + st.release), 98] };
+      const tip = () => {
+        if (!api.met('listen')) return { btn: p.playing ? bypassSeg : playBtn, text: p.playing ? 'While it plays, flip Hear to Bypass and back.' : 'Press Play. Watch the bars light up as each line plays: some are much taller than others.' };
+        if (!api.met('even')) {
+          if (verdict() === 'squashed') return { at: WHERE.ratio(), text: 'That\'s too much. Ease the squash lever back down, or raise the ceiling a little.' };
+          if (st.threshold > -18) return { at: WHERE.threshold(), text: 'Drag the ceiling down until it cuts through the tall bars. That\'s the threshold.' };
+          if (st.ratio < 2.5) return { at: WHERE.ratio(), text: 'Now push the squash lever up, so anything over the ceiling gets pushed down harder. That\'s the ratio.' };
+          return { at: [490, 170], text: 'Watch the bracket by the bars: you want 6 dB or less between the loudest and the quietest line.' };
+        }
+        if (!api.met('shape')) {
+          const v = verdict();
+          if (v === 'dull') return { at: WHERE.attack(), text: 'Drag the attack handle right, so the start of each word gets through before the compressor grabs it.' };
+          if (v === 'pump') return { at: WHERE.release(), text: 'Drag the release handle right: it lets go too fast, so the level wobbles.' };
+          if (v === 'hold') return { at: WHERE.release(), text: 'Drag the release handle left, so it lets go before the next word.' };
+          return { text: 'Give it a moment to measure, then check the notes under the word.' };
+        }
+        if (!api.met('compare')) return { btn: p.playing ? bypassSeg : playBtn, text: 'Last step: play it and flip Hear between Compressed and Bypass. The bypass is just as loud, so you only hear the evening-out.' };
+        return { text: 'Even, alive and checked. Wrap the session!' };
+      };
+      let tipTimer = 0;
+      const benny = h('button.btn', { type: 'button', id: 'its-benny', onclick: () => {
+        const t = tip();
+        S.clear(bennyBox).appendChild(ui.say('benny', t.text));
+        api.el.querySelectorAll('.its-pulse').forEach((b) => b.classList.remove('its-pulse'));
+        if (t.btn) t.btn.classList.add('its-pulse');
+        if (t.at) {
+          pointer.setAttribute('transform', `translate(${t.at[0].toFixed(0)} ${t.at[1].toFixed(0)})`);
+          pointer.setAttribute('opacity', '1');
+          clearTimeout(tipTimer); tipTimer = setTimeout(() => pointer.setAttribute('opacity', '0'), 3500);
+        }
+      } }, '💬 Benny, what should I look at?');
+
+      drawPic();
+      api.el.appendChild(h('div.its-world', { id: 'its-world' },
+        bubble,
+        h('div.its-w-stagewrap', pic),
+        h('div.row.its-w-controls', playBtn, bypassSeg, benny),
+        bennyBox,
+        h('div.its-w-panel',
+          h('div.its-meters', ui.meter('Input', reading('inTap')), ui.meter('Output', reading('outTap')), ui.meter('Gain reduction', () => (p.playing && p.graph && p.graph.reduction ? p.graph.reduction() : 0), { gr: true })),
+          h('h3', 'Stage 1 · Threshold and ratio'), thr.el, rat.el, stage2,
+          spreadOut, fb,
+          h('details.its-numbers', h('summary', 'Line levels in numbers'), chart))));
       measure();
     },
   });
