@@ -171,6 +171,7 @@
       // (touch-action is ignored on SVG shapes, so this is done here). Elsewhere the page still scrolls.
       field.addEventListener('touchstart', (e) => { if (e.target.closest && e.target.closest('.mic')) e.preventDefault(); }, { passive: false });
       field.addEventListener('pointerdown', (e) => {
+        if (e.button > 0) return; // right-click or pen barrel never starts a drag
         if (!e.target.closest('.mic')) return;
         dragging = true; field.classList.add('dragging');
         try { field.setPointerCapture(e.pointerId); } catch (err) { /* capture is optional */ }
@@ -191,6 +192,7 @@
       field.addEventListener('pointercancel', endDrag);
       field.addEventListener('click', (e) => { const t = e.target.closest('.spot'); if (t) move(Number(t.dataset.di), Number(t.dataset.ai)); });
       field.addEventListener('keydown', (e) => {
+        if (e.ctrlKey || e.metaKey || e.altKey) return; // leave browser shortcuts alone
         const k = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
         if (!k) return; e.preventDefault(); move(pos.di + k[0], pos.ai + k[1]);
       });
@@ -442,6 +444,7 @@
         RR_ST.map((k) => (stBtns[k] = h('button.btn', { type: 'button', id: 'its-st-' + k, dataset: { station: k }, onclick: () => goTo(k) }, LABEL[k]))));
       stage.querySelectorAll('.its-w-hit').forEach((r) => r.addEventListener('click', () => goTo(r.dataset.station)));
       stage.addEventListener('keydown', (e) => {
+        if (e.ctrlKey || e.metaKey || e.altKey) return; // leave browser shortcuts alone
         const i = RR_ST.indexOf(at);
         if (e.key === 'ArrowLeft' && i > 0) { e.preventDefault(); goTo(RR_ST[i - 1]); }
         else if (e.key === 'ArrowRight' && i < RR_ST.length - 1) { e.preventDefault(); goTo(RR_ST[i + 1]); }

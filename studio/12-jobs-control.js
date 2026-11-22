@@ -183,6 +183,7 @@
         HL_ST.map((k) => (stBtns[k] = h('button.btn', { type: 'button', id: 'its-st-' + k, dataset: { station: k }, onclick: () => goTo(k) }, LABEL[k]))));
       stage.querySelectorAll('.its-w-hit').forEach((r) => r.addEventListener('click', () => goTo(r.dataset.station)));
       stage.addEventListener('keydown', (e) => {
+        if (e.ctrlKey || e.metaKey || e.altKey) return; // leave browser shortcuts alone
         const i = HL_ST.indexOf(at);
         if (e.key === 'ArrowLeft' && i > 0) { e.preventDefault(); goTo(HL_ST[i - 1]); }
         else if (e.key === 'ArrowRight' && i < HL_ST.length - 1) { e.preventDefault(); goTo(HL_ST[i + 1]); }
@@ -423,6 +424,7 @@
       const GRAB = '.cc-thrhit, .cc-thr, .cc-knob, .cc-track, .cc-att, .cc-rel';
       pic.addEventListener('touchstart', (e) => { if (drag || (e.target.closest && e.target.closest(GRAB))) e.preventDefault(); }, { passive: false });
       pic.addEventListener('pointerdown', (e) => {
+        if (e.button > 0) return; // right-click or pen barrel never starts a drag
         const g = e.target.closest(GRAB);
         if (drag || !g) return;
         if ((g.closest('.cc-att') || g.closest('.cc-rel')) && stage !== 2) return;
@@ -446,6 +448,7 @@
       window.addEventListener('pointerup', endDrag);
       ui.onLeave(() => { window.removeEventListener('pointerup', endDrag); clearTimeout(measureTimer); seq++; clearTimeout(tipTimer); });
       pic.addEventListener('keydown', (e) => {
+        if (e.ctrlKey || e.metaKey || e.altKey) return; // leave browser shortcuts alone
         const k = { ArrowUp: ['threshold', 1], ArrowDown: ['threshold', -1], ArrowRight: ['ratio', 0.5], ArrowLeft: ['ratio', -0.5], PageUp: ['attack', 0.002], PageDown: ['attack', -0.002], '+': ['release', 0.01], '=': ['release', 0.01], '-': ['release', -0.01] }[e.key];
         if (!k) return;
         e.preventDefault();
@@ -708,6 +711,7 @@
       // Phones: a touch on a part or the EQ handle drags it instead of scrolling (touch-action is ignored on SVG shapes).
       stage.addEventListener('touchstart', (e) => { if (e.target.closest && e.target.closest('.mr-part, .mr-handle')) e.preventDefault(); }, { passive: false });
       stage.addEventListener('pointerdown', (e) => {
+        if (e.button > 0) return; // right-click or pen barrel never starts a drag
         const prt = e.target.closest('.mr-part'); const hd = e.target.closest('.mr-handle');
         if (drag || (!prt && !hd)) return; // one drag at a time: a second finger can't take over
         if (prt && prt.dataset.ch !== sel) select(prt.dataset.ch);
@@ -730,6 +734,7 @@
       ui.onLeave(() => window.removeEventListener('pointerup', endDrag));
       stage.addEventListener('click', (e) => { const b = e.target.closest('.mr-band'); if (b) pickBand(sel, Number(b.dataset.f)); });
       stage.addEventListener('keydown', (e) => {
+        if (e.ctrlKey || e.metaKey || e.altKey) return; // leave browser shortcuts alone
         const c = mix.channels[sel];
         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(sel === 'gtr' ? V.lead : 'gtr'); }
         else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setKey(sel + '.pan', clamp(Math.round((c.pan + (e.key === 'ArrowLeft' ? -0.1 : 0.1)) * 20) / 20, -1, 1)); }

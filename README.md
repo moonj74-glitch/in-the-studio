@@ -105,6 +105,15 @@ opens one word up close: drag the attack handle to let the start of the word thr
 handle to let go before the next word. Lila (or Mara on replays) says when it's squashed, soft, pumping
 or right. Sliders, meters, keyboard and the numbers are all still there; goals and rewards are kept.
 
+**Flange Flight is now a plane riding the sweep.** Drag the yellow crest to make the wave taller
+(depth), push the throttle for a faster sweep (rate) and the afterburner for a sharper, more metallic
+sound (feedback). The mountains below are the comb notches, and you can watch them slide while it
+plays. With the flanger off, the plane flies flat. Nell (on replays: underwater keys, then a robot
+voice) says when it sounds like waves, a jet or a robot. The sliders follow the picture, the keyboard
+works on it (arrows, Page Up/Down, + and −), and goals and rewards are kept.
+
+All scene pictures now ignore right-clicks and leave Ctrl, Alt and ⌘ shortcuts to the browser.
+
 ## New in 0.9.0: a playable Patch Wall
 
 The first session ("I can't hear myself") and Cable Crew are now played in a studio scene instead

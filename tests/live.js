@@ -440,6 +440,7 @@ async function open(p, prof, variant) {
   await p.click('#its-rev-send'); await p.click('#its-benny');
   log(im[0] <= 0.9 && im[1] >= 0.05 && im[1] <= 0.3 && await met(p, 'intimate') && /small booth/.test(await rvKind(p)) && /Wrap the session/.test(await p.textContent('.its-w-benny')), 'Brief 1: a small booth with the chair close is intimate; Benny says wrap', `decay ${im[0]} mix ${im[1]}`);
   const sgx = await p.$eval('.its-rv .rv-singer', (e) => Number(e.getAttribute('transform').match(/translate\(([\d.]+)/)[1]));
+  await sleep(1000); // the singer's cheer animation moves its box; grab it once it settles
   await rvDrag(p, '.rv-singer .fig-body, .rv-singer g', sgx + 30);
   const pd = await val(p, 'predelay');
   log(pd >= 0.06 && pd <= 0.13, 'In a small booth, walking the singer a little gives a little pre-delay (no jump to the end)', `predelay ${pd}`);
@@ -620,6 +621,81 @@ async function open(p, prof, variant) {
   const ovC = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   await p.screenshot({ path: path.join(OUT, 'comp-phone.png'), fullPage: true });
   log(tth <= -25 && cy1 === cy0 && ovC <= 0, 'Touch: a finger drags the ceiling down without scrolling the page; Play by tap; no sideways scrolling', `threshold ${tth} scroll ${cy0}->${cy1} overflow ${ovC}`);
+  await ctx.close();
+
+  // ================= Flange Flight: the plane rides the sweep =================
+  const openFL = async (pg, prof, variant) => {
+    await pg.goto(BASE + '?profile=' + prof);
+    await pg.click('#h-create'); await pg.click('#h-go-studio');
+    await pg.evaluate((v) => { const S = RC.studio; S.save.finishJob(S.slice, 'first'); for (let i = 0; i < v; i++) S.save.finishJob(S.slice, 'flange'); S.go('job', 'flange'); }, variant);
+    await pg.waitForSelector('.its-fl');
+    await pg.$eval('.its-fl', (el) => el.scrollIntoView({ block: 'center' }));
+  };
+  const flAt = async (pg, x, y) => { const s = await (await pg.$('.its-fl')).boundingBox(); return [s.x + s.width * x / 900, s.y + s.height * y / 340]; };
+  const flDrag = async (pg, sel, sy) => { await pg.$eval('.its-fl', (el) => el.scrollIntoView({ block: 'center' })); const [x, y] = await center(pg, sel); const [, ty] = await flAt(pg, 0, sy); await pg.mouse.move(x, y); await pg.mouse.down(); await pg.mouse.move(x, ty, { steps: 10 }); await pg.mouse.up(); await sleep(150); };
+  const planeAt = (pg) => pg.$eval('.its-fl .fl-plane', (e) => e.getAttribute('transform'));
+
+  // ---------------- Mouse ----------------
+  ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+  await openFL(p, 'FM' + Date.now().toString(36), 0);
+  log(/swooshing jet/.test(await bub(p)) && /SUBTLE SHIMMER/.test(await p.textContent('.its-fl .fl-brief')), 'Flange Flight opens in the sky: the plane on its wave, the mountains below, a cockpit with throttle and afterburner');
+  await p.click('.its-w-controls button:first-child');
+  await p.waitForSelector('.its-fl.rolling', { timeout: 4000 }).catch(() => {});
+  const pa = await planeAt(p); await sleep(700); const pb = await planeAt(p);
+  await p.click('[role=radiogroup][aria-label="Flanger:"] [data-value="true"]'); await sleep(200);
+  const flDry = await p.$eval('.its-fl', (e) => e.classList.contains('dry'));
+  await p.click('[role=radiogroup][aria-label="Flanger:"] [data-value="false"]');
+  log(pa !== pb && flDry && await met(p, 'sweep'), 'Playing: the plane rides the sweep; with the flanger off it flies flat; sweep compared', `moved ${pa !== pb} dry ${flDry}`);
+  await flDrag(p, '.fl-peak circle', 114);
+  const fd = await val(p, 'depth');
+  await p.click('#its-fl-send');
+  log(Math.abs(fd - 0.3) <= 0.06 && await met(p, 'subtle') && /glimmers/.test(await bub(p)), 'Dragging the top of the wave down: a gentle sweep; the subtle shimmer is met', `depth ${fd}`);
+  await p.click('[role=radiogroup][aria-label="Working on:"] [data-value="dramatic"]');
+  await flDrag(p, '.fl-peak circle', 71);
+  await flDrag(p, '.fl-ab rect', 134);
+  const fv = [await val(p, 'depth'), await val(p, 'feedback')];
+  const jet = /jet/.test(await bub(p));
+  await p.click('#its-fl-send'); await p.click('#its-benny');
+  log(fv[0] >= 0.8 && Math.abs(fv[1] - 0.7) <= 0.06 && jet && await met(p, 'dramatic') && /Wrap the session/.test(await p.textContent('.its-w-benny')), 'Jet take-off: a tall wave and the afterburner up; Nell hears a jet; Benny says wrap', `depth ${fv[0]} feedback ${fv[1]}`);
+  await p.locator('.its-world').screenshot({ path: path.join(OUT, 'flange-desktop.png') });
+  await ctx.close();
+
+  // ---------------- Keyboard only (replay: underwater keys and a robot voice) ----------------
+  ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+  await openFL(p, 'FK' + Date.now().toString(36), 1);
+  const nellAsk = /underwater/.test(await bub(p));
+  await p.focus('.its-fl');
+  for (let i = 0; i < 4; i++) await p.keyboard.press('ArrowLeft');
+  for (let i = 0; i < 4; i++) await p.keyboard.press('ArrowUp');
+  const waves = /waves/.test(await bub(p));
+  await p.focus('#its-fl-send'); await p.keyboard.press('Enter');
+  const under = await met(p, 'subtle');
+  await p.focus('[role=radiogroup][aria-label="Working on:"] [aria-checked="true"]'); await p.keyboard.press('ArrowRight'); await sleep(100);
+  await p.focus('.its-fl');
+  for (let i = 0; i < 20; i++) await p.keyboard.press('ArrowRight');
+  for (let i = 0; i < 7; i++) await p.keyboard.press('PageUp');
+  const kv4 = [await val(p, 'depth'), await val(p, 'rate'), await val(p, 'feedback'), await val(p, 'mix')].join(' ');
+  const robot = /robot/.test(await bub(p));
+  await p.focus('#its-fl-send'); await p.keyboard.press('Enter');
+  log(nellAsk && waves && under && robot && await met(p, 'dramatic'), 'Keyboard only: the replay; arrows slow the throttle and deepen the wave (waves), then speed up with the afterburner (robot)', `waves ${waves} robot ${robot} values ${kv4}`);
+  await ctx.close();
+
+  // ---------------- Touch (iPhone 12 emulation) ----------------
+  ctx = await b.newContext(devices['iPhone 12']);
+  p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+  await openFL(p, 'FT' + Date.now().toString(36), 0);
+  const cdp6 = await ctx.newCDPSession(p);
+  const touch6 = (type, x, y) => cdp6.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  const [tqx, tqy] = await center(p, '.fl-thr rect'); const [, tqt] = await flAt(p, 0, 172);
+  const fy0 = await p.evaluate(() => scrollY);
+  await touch6('touchStart', tqx, tqy); for (let i = 1; i <= 10; i++) await touch6('touchMove', tqx, tqy + (tqt - tqy) * i / 10); await touch6('touchEnd'); await sleep(200);
+  const trt = await val(p, 'rate'); const fy1 = await p.evaluate(() => scrollY);
+  await p.tap('.its-w-controls button:first-child'); await sleep(300);
+  const ovF = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await p.screenshot({ path: path.join(OUT, 'flange-phone.png'), fullPage: true });
+  log(trt >= 1 && fy1 === fy0 && ovF <= 0, 'Touch: a finger pushes the throttle without scrolling the page; Play by tap; no sideways scrolling', `rate ${trt} scroll ${fy0}->${fy1} overflow ${ovF}`);
   await ctx.close();
 
   await b.close();

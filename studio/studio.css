@@ -335,9 +335,9 @@
 
 /* Characters breathe and blink (off when motion is reduced). */
 @keyframes its-breathe { 0%, 100% { transform: translateY(0) scaleY(1); } 50% { transform: translateY(-0.8px) scaleY(1.008); } }
-@keyframes its-blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(0.1); } }
+@keyframes its-eyeblink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(0.1); } }
 svg .fig-body { transform-box: fill-box; transform-origin: 50% 100%; animation: its-breathe 3.6s ease-in-out infinite; }
-svg .fig-eyes { transform-box: fill-box; transform-origin: center; animation: its-blink 5.2s infinite; }
+svg .fig-eyes { transform-box: fill-box; transform-origin: center; animation: its-eyeblink 5.2s infinite; }
 .its-portrait .fig-body, .its-portrait .fig-eyes { animation-duration: 4.4s, 6.1s; }
 .reduce-motion svg .fig-body, .reduce-motion svg .fig-eyes { animation: none !important; }
 
@@ -685,3 +685,20 @@ svg .fig-eyes { transform-box: fill-box; transform-origin: center; animation: it
 .its-cc:focus-visible { outline: 3px solid #FFD166; outline-offset: 2px; }
 .reduce-motion .its-cc *, .reduce-motion .its-cc { animation: none !important; transition: none !important; }
 .its-numbers summary { cursor: pointer; font-weight: 600; margin: 8px 0; }
+/* Flange Flight: the plane rides the sweep; the mountains are the comb notches */
+.its-fl .fl-path { fill: none; stroke: #B4B0DA; stroke-width: 2; stroke-dasharray: 6 6; opacity: 0.7; }
+.its-fl .fl-trail { fill: none; stroke: #fff; stroke-width: calc(3px + var(--fl-burn, 0) * 4px); stroke-linecap: round; opacity: 0.55; }
+.its-fl.metal .fl-trail { stroke: #FFD166; stroke-dasharray: 2 5; opacity: 0.9; }
+.its-fl.dry .fl-trail { opacity: 0.15; }
+.its-fl .fl-body { fill: #E4E2F7; stroke: #121129; stroke-width: 2.5; stroke-linejoin: round; }
+.its-fl .fl-glow circle { fill: #FFD166; }
+.its-fl .fl-mtn { fill: #4A3B5E; stroke: #B98CFF; stroke-width: 2; }
+.its-fl .fl-peak { cursor: ns-resize; } .its-fl .fl-peak circle { fill: #FFD166; stroke: #121129; stroke-width: 3; }
+.its-fl .fl-cockpit { fill: #2E2A55; stroke: #4F4C72; stroke-width: 2; }
+.its-fl .fl-track { stroke: #4F4C72; stroke-width: 10; stroke-linecap: round; cursor: ns-resize; }
+.its-fl .fl-thr, .its-fl .fl-ab { cursor: ns-resize; }
+.its-fl .fl-thr rect { fill: #6FA8FF; stroke: #121129; stroke-width: 3; } .its-fl .fl-ab rect { fill: #FF8A5B; stroke: #121129; stroke-width: 3; }
+.its-fl .fl-small, .its-fl .fl-ktxt { font-family: var(--display); font-size: 11px; fill: #E4E2F7; paint-order: stroke; stroke: #1B1838; stroke-width: 3px; pointer-events: none; }
+.its-fl .fl-ktxt { fill: #121129; stroke: none; font-size: 11px; }
+.its-fl:focus-visible { outline: 3px solid #FFD166; outline-offset: 2px; }
+.reduce-motion .its-fl *, .reduce-motion .its-fl { animation: none !important; transition: none !important; }

@@ -39,7 +39,7 @@ const steps = {
     await p.locator('button.listen', { hasText: 'Play (loops)' }).click(); await p.waitForTimeout(300);
     await seg(p, 'Flanger:', 'true'); await p.waitForTimeout(200); await seg(p, 'Flanger:', 'false');
     await setR(p, 'rate', 0.6); await p.click('#its-fl-send');
-    const miss = await p.textContent('.its-panel .its-feedback');
+    const miss = await p.textContent('#its-world .its-feedback');
     await setR(p, 'rate', 0.1); await setR(p, 'depth', 0.8); await setR(p, 'feedback', 0.3); await setR(p, 'mix', 0.5); await p.click('#its-fl-send');
     await seg(p, 'Working on:', 'dramatic');
     await setR(p, 'rate', 1.4); await setR(p, 'feedback', 0.75); await setR(p, 'mix', 0.6); await p.click('#its-fl-send');

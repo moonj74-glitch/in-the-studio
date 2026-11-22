@@ -193,6 +193,7 @@
       const say = (s) => { if (drag) { held = s; return; } bubble.lastChild.textContent = '“' + s + '”'; bubble.classList.remove('pop'); void bubble.offsetWidth; bubble.classList.add('pop'); };
       stage.addEventListener('touchstart', (e) => { if (drag || (e.target.closest && e.target.closest('.rv-wallgrip, .rv-singer, .rv-chair'))) e.preventDefault(); }, { passive: false });
       stage.addEventListener('pointerdown', (e) => {
+        if (e.button > 0) return; // right-click or pen barrel never starts a drag
         const g = e.target.closest('.rv-wallgrip, .rv-singer, .rv-chair');
         if (drag || !g) return;
         drag = g.classList.contains('rv-wallgrip') ? 'decay' : g.classList.contains('rv-singer') ? 'predelay' : 'mix'; dragId = e.pointerId;
@@ -213,6 +214,7 @@
       ui.onLeave(() => window.removeEventListener('pointerup', endDrag));
       stage.addEventListener('click', (e) => { const m = e.target.closest('.rv-mat'); if (m) setKey('damp', MAT.find(([k]) => k === m.dataset.mat)[1]); });
       stage.addEventListener('keydown', (e) => {
+        if (e.ctrlKey || e.metaKey || e.altKey) return; // leave browser shortcuts alone
         const k = { ArrowLeft: ['decay', -0.1], ArrowRight: ['decay', 0.1], ArrowUp: ['mix', 0.05], ArrowDown: ['mix', -0.05], PageUp: ['predelay', 0.005], PageDown: ['predelay', -0.005] }[e.key];
         if (k) { e.preventDefault(); setKey(k[0], st[k[0]] + k[1]); }
         else if (e.key === 't' || e.key === 'T') { e.preventDefault(); const i = MAT.findIndex(([m]) => m === wall()); setKey('damp', MAT[(i + 1) % 3][1]); }
@@ -435,6 +437,7 @@
       const say = (s) => { if (drag) { held = s; return; } bubble.lastChild.textContent = '“' + s + '”'; bubble.classList.remove('pop'); void bubble.offsetWidth; bubble.classList.add('pop'); };
       stage.addEventListener('touchstart', (e) => { if (drag || (e.target.closest && e.target.closest('.ec-grip, .ec-rock'))) e.preventDefault(); }, { passive: false });
       stage.addEventListener('pointerdown', (e) => {
+        if (e.button > 0) return; // right-click or pen barrel never starts a drag
         const g = e.target.closest('.ec-grip, .ec-rock');
         if (drag || !g) return;
         drag = g.classList.contains('ec-grip') ? 'grip' : 'rock'; dragId = e.pointerId;
@@ -453,6 +456,7 @@
       window.addEventListener('pointerup', endDrag);
       ui.onLeave(() => window.removeEventListener('pointerup', endDrag));
       stage.addEventListener('keydown', (e) => {
+        if (e.ctrlKey || e.metaKey || e.altKey) return; // leave browser shortcuts alone
         const k = { ArrowLeft: ['time', -0.02], ArrowRight: ['time', 0.02], ArrowUp: ['feedback', 0.05], ArrowDown: ['feedback', -0.05], '+': ['mix', 0.05], '=': ['mix', 0.05], '-': ['mix', -0.05] }[e.key];
         if (k) { e.preventDefault(); setKey(k[0], st[k[0]] + k[1]); }
       });
@@ -546,7 +550,7 @@
   S.flangeRareOk = (p) => p.feedback >= 0.8 && p.rate <= 0.1;
 
   S.defineJob({
-    id: 'flange', room: 'lab', artist: 'nell', title: 'Flange Flight', variants: 2,
+    id: 'flange', room: 'lab', artist: 'nell', title: 'Flange Flight', variants: 2, scene: true,
     request: 'We want that swooshing jet sound — subtle on one song, huge on the other.',
     requestFor: (v) => (v % 2 ? 'New songs, new swooshes: a slow underwater swirl on the keys, and a buzzing robot voice.' : 'We want that swooshing jet sound — subtle on one song, huge on the other.'),
     thanksFor: (v) => (v % 2 ? 'Underwater keys and a robot singer. Our weirdest record yet!' : 'Shimmer on one, take-off on the other. Cleared for landing!'),
@@ -557,7 +561,7 @@
     ],
     hints: (v) => [
       'A flanger mixes the sound with a copy of itself delayed by a few thousandths of a second — and keeps changing that delay. That moving delay makes the sweep.',
-      '**Depth** is how far the delay moves; **rate** is how fast. **Feedback** makes the sweep sharper and more "metallic".',
+      '**Depth** is how far the delay moves (the height of the wave the plane flies); **rate** is how fast (the throttle). **Feedback** (the afterburner) makes the sweep sharper and more "metallic".',
       v % 2 ? 'Underwater = a very **slow rate** and a deep sweep, without much feedback. Robot = a **fast rate** (over 1 Hz) and lots of feedback.' : 'Subtle = low depth, low feedback, not much mix. Jet = lots of depth, feedback and mix.',
     ],
     reed: [
@@ -579,28 +583,7 @@
         s.connect(f.input);
         return { out: f.out, sources: [s].concat(f.sources), dur: 600, set: f.set, t0, lfoStart: t0 };
       };
-      const comb = h('canvas.its-comb', { width: 600, height: 110, role: 'img', 'aria-label': 'Comb filter display: moving notches show the sweep' });
-      const cx = comb.getContext('2d');
-      ui.live(() => {
-        const W = 600; const H = 110;
-        cx.clearRect(0, 0, W, H);
-        const t = p.playing && A.ctx ? A.ctx.currentTime - (p.graph.lfoStart || 0) : 0;
-        const tau = 0.0032 + (st.bypass ? 0 : st.depth * 0.0029 * Math.sin(2 * Math.PI * st.rate * t));
-        cx.strokeStyle = getComputedStyle(comb).color || '#2A4FD6'; cx.lineWidth = 2; cx.beginPath();
-        for (let x = 0; x <= W; x += 2) {
-          const f = 40 * Math.pow(12000 / 40, x / W);
-          const w = 2 * Math.PI * f * tau;
-          const m = st.bypass ? 0 : st.mix;
-          const re = 1 + m * Math.cos(w) / 1; const im = -m * Math.sin(w);
-          const dre = 1 - st.feedback * Math.cos(w); const dim = st.feedback * Math.sin(w);
-          const mag = Math.sqrt((re * re + im * im) / (dre * dre + dim * dim));
-          const db = 20 * Math.log10(Math.max(1e-3, mag));
-          const y = H / 2 - clamp(db, -30, 18) * 2.2;
-          if (x === 0) cx.moveTo(x, y); else cx.lineTo(x, y);
-        }
-        cx.stroke();
-      });
-      const upd = (k) => (v) => { st[k] = v; if (p.graph && p.graph.set) p.graph.set({ [k]: v }); };
+      const upd = (k) => (v) => { st[k] = v; if (p.graph && p.graph.set) p.graph.set({ [k]: v }); drawPic(); react(); };
       const sl = {
         depth: ui.slider({ key: 'depth', label: 'Depth', min: 0, max: 1, step: 0.05, value: st.depth, fmt: (v) => Math.round(v * 100) + '%', onInput: upd('depth') }),
         rate: ui.slider({ key: 'rate', label: 'Rate', min: 0.05, max: 2, step: 0.05, value: st.rate, fmt: (v) => v.toFixed(2) + ' Hz', onInput: upd('rate') }),
@@ -611,10 +594,10 @@
       const briefText = h('p', S.rich(FLB[brief].text));
       const fb = h('p.its-feedback', { 'aria-live': 'polite' });
       const briefSeg = ui.seg('Working on:', Object.entries(FLB).map(([k, v]) => ({ value: k, label: v.label })), brief, (v) => {
-        brief = v; briefText.replaceChildren(S.rich(FLB[v].text)); zones(); if (p.playing) p.play(build);
+        brief = v; briefText.replaceChildren(S.rich(FLB[v].text)); zones(); drawPic(); if (p.playing) p.play(build);
       });
       const onOff = ui.seg('Flanger:', [{ value: false, label: 'On' }, { value: true, label: 'Off (dry)' }], false, (v) => {
-        st.bypass = v; if (p.graph && p.graph.set) p.graph.set({ bypass: v });
+        st.bypass = v; if (p.graph && p.graph.set) p.graph.set({ bypass: v }); drawPic(); react();
         if (p.playing) { heard[v ? 'off' : 'on'] = true; if (heard.on && heard.off) api.goal('sweep'); }
       });
       const send = () => {
@@ -622,13 +605,160 @@
         if (b.ok(st)) { api.goal(brief); api.data[brief] = Object.assign({}, st); fb.textContent = '✓ Nell: “' + b.yes + '”'; }
         else fb.textContent = 'Nell: “Not quite.” ' + b.miss(st);
       };
-      zones();
-      api.el.appendChild(h('div.its-panel',
-        briefSeg, briefText,
-        h('div.row', ui.playBtn('Play (loops)', p, build, { onPlay: () => { heard[st.bypass ? 'off' : 'on'] = true; if (heard.on && heard.off) api.goal('sweep'); } }), onOff),
-        comb, h('p.small.its-muted', 'The dips in the line are the comb notches. Watch them slide as the flanger sweeps.'),
-        sl.depth.el, sl.rate.el, sl.feedback.el, sl.mix.el,
-        h('button.btn.primary', { type: 'button', id: 'its-fl-send', onclick: send }, 'Send this flange for the current brief'), fb));
+      // ---------- the flight: the plane rides the sweep; the mountains below are the comb notches ----------
+      // Wave height = depth, throttle = rate, afterburner = feedback, the plane's glow = mix.
+      const SKY = { x0: 30, x1: 660, mid: 136, amp: 72, pps: 120, px: 300 };          // the plane flies at x = px; 120 px per second of sweep
+      const MT = { x0: 30, x1: 660, base: 318, top: 214 };                             // the comb filter as a mountain range
+      const LEV = { y0: 90, y1: 290 };
+      const THR = { x: 730 }; const AB = { x: 830 };
+      const rateY = () => LEV.y1 - (st.rate - 0.05) / 1.95 * (LEV.y1 - LEV.y0);
+      const fbY = () => LEV.y1 - st.feedback / 0.9 * (LEV.y1 - LEV.y0);
+      const pic = S.svg(`<svg class="its-w-stage its-fl" viewBox="0 0 900 340" role="application" tabindex="0" aria-label="A plane flies along the flanger sweep. Up and down arrows change the depth (how high the wave goes); left and right change the rate (throttle); Page Up and Page Down change the feedback (afterburner); plus and minus change the mix.">
+        <rect width="900" height="340" fill="#1B1838"/>
+        <rect x="${SKY.x0}" y="20" width="${SKY.x1 - SKY.x0}" height="300" rx="8" fill="#244A7A"/>
+        <text x="${(SKY.x0 + SKY.x1) / 2}" y="40" text-anchor="middle" class="its-w-sign fl-brief"></text>
+        <path class="fl-mtn"/>
+        <path class="fl-trail"/><path class="fl-path"/>
+        <g class="fl-peak"><circle r="13"/><path d="M0 -6 L-5 -1 M0 -6 L5 -1 M0 6 L-5 1 M0 6 L5 1" stroke="#1B1838" stroke-width="2.5" stroke-linecap="round"/></g>
+        <g class="fl-plane"><g class="fl-glow"><circle r="26"/></g><path d="M-24 0 L18 -5 L26 0 L18 5 Z M-2 -4 L-12 -20 L-4 -20 L8 -4 Z M-2 4 L-12 20 L-4 20 L8 4 Z M-22 -2 L-28 -11 L-22 -11 L-16 -2 Z" class="fl-body"/></g>
+        <text class="fl-small" x="${SKY.x0 + 4}" y="334">THE MOUNTAINS ARE THE COMB NOTCHES: WATCH THEM SLIDE</text>
+        <rect x="690" y="20" width="190" height="300" rx="8" class="fl-cockpit"/>
+        <text x="785" y="44" text-anchor="middle" class="its-w-sign">COCKPIT</text>
+        <line class="fl-track" x1="${THR.x}" x2="${THR.x}" y1="${LEV.y0}" y2="${LEV.y1}"/><line class="fl-track ab" x1="${AB.x}" x2="${AB.x}" y1="${LEV.y0}" y2="${LEV.y1}"/>
+        <text x="${THR.x}" y="${LEV.y0 - 18}" text-anchor="middle" class="fl-small">THROTTLE</text><text x="${THR.x}" y="${LEV.y1 + 24}" text-anchor="middle" class="fl-small">rate</text>
+        <text x="${AB.x}" y="${LEV.y0 - 18}" text-anchor="middle" class="fl-small">AFTERBURNER</text><text x="${AB.x}" y="${LEV.y1 + 24}" text-anchor="middle" class="fl-small">feedback</text>
+        <g class="fl-thr"><rect x="-20" y="-11" width="40" height="22" rx="6"/><text y="5" text-anchor="middle" class="fl-ktxt"></text></g>
+        <g class="fl-ab"><rect x="-20" y="-11" width="40" height="22" rx="6"/><text y="5" text-anchor="middle" class="fl-ktxt"></text></g>
+        <g class="its-w-point" opacity="0"><circle r="34" fill="none" stroke="#FFD166" stroke-width="5" stroke-dasharray="8 6"/><path d="M0 -60 L-10 -44 L10 -44Z" fill="#FFD166"/></g>
+      </svg>`);
+      const pointer = pic.querySelector('.its-w-point');
+      const q = (s) => pic.querySelector(s);
+      const sweepT = () => (p.playing && A.ctx && p.graph ? A.ctx.currentTime - (p.graph.lfoStart || 0) : 0);
+      const yAt = (t) => SKY.mid - (st.bypass ? 0 : st.depth) * SKY.amp * Math.sin(2 * Math.PI * st.rate * t);
+      function flight() {
+        const t = sweepT(); let d = ''; let tr = '';
+        for (let x = SKY.x0; x <= SKY.x1; x += 6) {
+          const y = yAt(t + (x - SKY.px) / SKY.pps).toFixed(1);
+          d += (x === SKY.x0 ? 'M' : 'L') + x + ' ' + y;
+          if (x <= SKY.px) tr += (tr ? 'L' : 'M') + x + ' ' + y;
+        }
+        q('.fl-path').setAttribute('d', d); q('.fl-trail').setAttribute('d', tr);
+        const py = yAt(t); const slope = (yAt(t + 0.02) - py) / (0.02 * SKY.pps);
+        q('.fl-plane').setAttribute('transform', `translate(${SKY.px} ${py.toFixed(1)}) rotate(${(Math.atan(slope) * 180 / Math.PI).toFixed(1)})`);
+        // the comb filter (same maths as before) as a mountain range
+        const tau = 0.0032 + (st.bypass ? 0 : st.depth * 0.0029 * Math.sin(2 * Math.PI * st.rate * t));
+        const m = st.bypass ? 0 : st.mix; let mt = `M${MT.x0} ${MT.base}`;
+        for (let x = MT.x0; x <= MT.x1; x += 4) {
+          const f = 40 * Math.pow(12000 / 40, (x - MT.x0) / (MT.x1 - MT.x0)); const w = 2 * Math.PI * f * tau;
+          const re = 1 + m * Math.cos(w); const im = -m * Math.sin(w); const fbv = st.bypass ? 0 : st.feedback; const dre = 1 - fbv * Math.cos(w); const dim = fbv * Math.sin(w);
+          const db = 20 * Math.log10(Math.max(1e-3, Math.sqrt((re * re + im * im) / (dre * dre + dim * dim))));
+          mt += ` L${x} ${(MT.base - 46 - clamp(db, -30, 18) * 2.2).toFixed(1)}`;
+        }
+        q('.fl-mtn').setAttribute('d', mt + ` L${MT.x1} ${MT.base} Z`);
+      }
+      function drawPic() {
+        const k = Math.max(0, Math.ceil(100 * st.rate / SKY.pps - 0.25));
+        const pk = SKY.px + SKY.pps * (k + 0.25) / st.rate; // a crest at least 100 px ahead of the plane
+        q('.fl-peak').setAttribute('transform', `translate(${Math.min(SKY.x1 - 14, pk).toFixed(1)} ${(SKY.mid - st.depth * SKY.amp).toFixed(1)})`);
+        q('.fl-thr').setAttribute('transform', `translate(${THR.x} ${rateY().toFixed(1)})`); q('.fl-thr .fl-ktxt').textContent = st.rate.toFixed(2);
+        q('.fl-ab').setAttribute('transform', `translate(${AB.x} ${fbY().toFixed(1)})`); q('.fl-ab .fl-ktxt').textContent = Math.round(st.feedback * 100) + '%';
+        q('.fl-glow').style.opacity = (st.bypass ? 0 : 0.15 + st.mix * 0.6).toFixed(2);
+        pic.style.setProperty('--fl-burn', (st.feedback / 0.9).toFixed(2));
+        pic.classList.toggle('metal', st.feedback >= 0.6); pic.classList.toggle('dry', st.bypass);
+        q('.fl-brief').textContent = FLB[brief].label.replace(/^Brief \d · /, '').replace(/[“”]/g, '').toUpperCase();
+        flight();
+      }
+      ui.live(() => { if (p.playing) flight(); pic.classList.toggle('rolling', p.playing); });
+
+      // ---------- the picture drives the sliders (one set of numbers) ----------
+      const setKey = (k, v) => { const s = sl[k]; const lo = Number(s.input.min); const hi = Number(s.input.max); const step = Number(s.input.step); const val = Math.round(clamp(v, lo, hi) / step) * step; if (Math.abs(s.get() - val) < step / 2) return; s.set(Number(val.toFixed(3))); };
+      const toSvg = (e) => { const pt = pic.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; return pt.matrixTransform(pic.getScreenCTM().inverse()); };
+      let drag = null; let dragId = null; let held = null;
+      const bubble = h('p.its-w-bubble', { 'aria-live': 'polite' }, h('b', 'Nell (talkback): '), h('span', '“' + (api.variant % 2 ? 'New songs, new swooshes: a slow underwater swirl on the keys, and a buzzing robot voice.' : 'We want that swooshing jet sound: subtle on one song, huge on the other.') + '”'));
+      const say = (s) => { if (drag) { held = s; return; } bubble.lastChild.textContent = '“' + s + '”'; bubble.classList.remove('pop'); void bubble.offsetWidth; bubble.classList.add('pop'); };
+      const GRAB = '.fl-peak, .fl-thr, .fl-ab, .fl-track';
+      pic.addEventListener('touchstart', (e) => { if (drag || (e.target.closest && e.target.closest(GRAB))) e.preventDefault(); }, { passive: false });
+      const move = (e) => {
+        const pt = toSvg(e);
+        if (drag === 'depth') setKey('depth', (SKY.mid - pt.y) / SKY.amp);
+        else if (drag === 'rate') setKey('rate', 0.05 + (LEV.y1 - pt.y) / (LEV.y1 - LEV.y0) * 1.95);
+        else if (drag === 'feedback') setKey('feedback', (LEV.y1 - pt.y) / (LEV.y1 - LEV.y0) * 0.9);
+      };
+      pic.addEventListener('pointerdown', (e) => {
+        if (e.button > 0) return; // right-click or pen barrel never starts a drag
+        const g = e.target.closest(GRAB);
+        if (drag || !g) return;
+        drag = g.classList.contains('fl-peak') ? 'depth' : g.classList.contains('fl-thr') || (g.classList.contains('fl-track') && !g.classList.contains('ab')) ? 'rate' : 'feedback';
+        dragId = e.pointerId;
+        pic.classList.add('dragging');
+        try { pic.setPointerCapture(e.pointerId); } catch (err) { /* capture is optional */ }
+        e.preventDefault();
+        if (drag !== 'depth') move(e);
+      });
+      pic.addEventListener('pointermove', (e) => { if (drag && e.pointerId === dragId) move(e); });
+      const endDrag = (e) => { if (!drag || (e && e.pointerId !== dragId)) return; drag = null; pic.classList.remove('dragging'); if (held) { say(held); held = null; } };
+      pic.addEventListener('pointercancel', endDrag);
+      window.addEventListener('pointerup', endDrag);
+      let tipTimer = 0;
+      ui.onLeave(() => { window.removeEventListener('pointerup', endDrag); clearTimeout(tipTimer); });
+      pic.addEventListener('keydown', (e) => {
+        if (e.ctrlKey || e.metaKey || e.altKey) return; // leave browser shortcuts alone
+        const k = { ArrowUp: ['depth', 0.05], ArrowDown: ['depth', -0.05], ArrowRight: ['rate', 0.05], ArrowLeft: ['rate', -0.05], PageUp: ['feedback', 0.05], PageDown: ['feedback', -0.05], '+': ['mix', 0.05], '=': ['mix', 0.05], '-': ['mix', -0.05] }[e.key];
+        if (k) { e.preventDefault(); setKey(k[0], st[k[0]] + k[1]); }
+      });
+
+      // ---------- Nell hears what you did ----------
+      const kind = () => {
+        if (st.bypass || st.mix < 0.1) return 'none';
+        if (st.rate >= 1 && st.feedback >= 0.6) return 'robot';
+        if (st.depth >= 0.6 && st.feedback >= 0.5) return 'jet';
+        if (st.rate <= 0.2 && st.depth >= 0.5) return 'waves';
+        if (st.depth <= 0.4 && st.feedback <= 0.4) return 'shimmer';
+        return 'swoosh';
+      };
+      const KIND = { none: 'I can\'t hear the flanger at all.', robot: 'Bzzzt! Fast and metallic, like a robot.', jet: 'Whoa, a jet taking off!', waves: 'Slow and deep, like rolling waves.', shimmer: 'Just a little shimmer.', swoosh: 'Swoosh! Somewhere in between.' };
+      let wasKind = kind();
+      const react = () => { const k = kind(); if (k !== wasKind) say(KIND[k]); wasKind = k; };
+
+      // ---------- Benny points at the next useful thing ----------
+      const playBtn = ui.playBtn('Play (loops)', p, build, { onPlay: () => { heard[st.bypass ? 'off' : 'on'] = true; if (heard.on && heard.off) api.goal('sweep'); } });
+      const sendBtn = h('button.btn.primary', { type: 'button', id: 'its-fl-send', onclick: () => { send(); say(api.met(brief) ? FLB[brief].yes : 'Not quite. ' + FLB[brief].miss(st)); } }, 'Send this flange for the current brief');
+      const bennyBox = h('div.its-w-benny', { 'aria-live': 'polite' });
+      const WHERE = { depth: () => [Number(q('.fl-peak').getAttribute('transform').match(/translate\(([\d.]+)/)[1]), SKY.mid - st.depth * SKY.amp], rate: () => [THR.x, rateY()], feedback: () => [AB.x, fbY()] };
+      const tip = () => {
+        if (!api.met('sweep')) return { btn: p.playing ? onOff : playBtn, text: p.playing ? 'While it plays, switch the Flanger off and on. Watch the plane fly flat when it\'s off.' : 'Press Play and watch the plane ride the sweep. The mountains below slide with it.' };
+        const ids = Object.keys(FLB);
+        const todo = api.met(brief) ? ids.find((k) => !api.met(k)) : brief;
+        if (!todo) return { text: 'Both flights landed. Wrap the session!' };
+        if (todo !== brief) return { btn: briefSeg, text: 'That one\'s done. Switch to the other brief.' };
+        const z = FLB[brief].zone;
+        const off = ['depth', 'rate', 'feedback', 'mix'].find((k) => z[k] && (st[k] < z[k][0] || st[k] > z[k][1]));
+        if (off === 'mix') return { btn: sl.mix.el, text: (st.mix < z.mix[0] ? 'Bring more of the flanger into the mix.' : 'Less of it in the mix.') + ' Use the Mix slider (or plus and minus on the picture).' };
+        if (off) return { at: WHERE[off](), text: { depth: st.depth < z.depth[0] ? 'Drag the top of the wave up: a deeper sweep.' : 'Drag the top of the wave down: a gentler sweep.', rate: st.rate < z.rate[0] ? 'Push the throttle up: a faster sweep.' : 'Pull the throttle down: a slower sweep.', feedback: st.feedback < z.feedback[0] ? 'Push the afterburner up: a sharper, more metallic sound.' : 'Pull the afterburner down: less metallic.' }[off] };
+        return { btn: sendBtn, text: 'That sounds right for this brief. Send it!' };
+      };
+      const benny = h('button.btn', { type: 'button', id: 'its-benny', onclick: () => {
+        const t = tip();
+        S.clear(bennyBox).appendChild(ui.say('benny', t.text));
+        api.el.querySelectorAll('.its-pulse').forEach((b) => b.classList.remove('its-pulse'));
+        if (t.btn) t.btn.classList.add('its-pulse');
+        if (t.at) {
+          pointer.setAttribute('transform', `translate(${t.at[0].toFixed(0)} ${t.at[1].toFixed(0)})`);
+          pointer.setAttribute('opacity', '1');
+          clearTimeout(tipTimer); tipTimer = setTimeout(() => pointer.setAttribute('opacity', '0'), 3500);
+        }
+      } }, '💬 Benny, what should I look at?');
+
+      zones(); drawPic();
+      api.el.appendChild(h('div.its-world', { id: 'its-world' },
+        bubble,
+        h('div.its-w-stagewrap', pic),
+        h('div.row.its-w-controls', playBtn, onOff, benny),
+        bennyBox,
+        h('div.its-w-panel',
+          briefSeg, briefText,
+          sl.depth.el, sl.rate.el, sl.feedback.el, sl.mix.el,
+          sendBtn, fb)));
     },
   });
 })(globalThis.RC || (globalThis.RC = {}));
