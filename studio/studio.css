@@ -590,3 +590,37 @@ svg .fig-eyes { transform-box: fill-box; transform-origin: center; animation: it
 .its-mr .mr-handle.g circle { fill: #3AD4A9; } .its-mr .mr-handle.k circle { fill: #FF7AB6; }
 .its-strip.sel { outline: 3px solid var(--sun); outline-offset: 2px; }
 .reduce-motion .its-mr *, .reduce-motion .its-mr { animation: none !important; transition: none !important; }
+/* Take Two!: Juniper in the booth and the session screen with two takes and a comp */
+.its-tt .tt-tag { font-family: var(--display); font-size: 13px; fill: #FFD166; letter-spacing: 1.5px; }
+.its-tt .tt-small, .its-tt .tt-cnum { font-family: var(--display); font-size: 12px; fill: #B4B0DA; pointer-events: none; }
+.its-tt .tt-cnum { fill: #121129; font-size: 13px; }
+.its-tt .tt-count { fill: #3A3764; stroke: #121129; stroke-width: 2; }
+.its-tt .tt-count.on { fill: #FFD166; }
+.its-tt .tt-rec { fill: #5A1F3A; stroke: #121129; stroke-width: 2; }
+.its-tt.recording .tt-rec { fill: #E5383B; animation: its-hotpulse 1s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.its-tt .tt-micglow { fill: none; stroke: #FFD166; stroke-width: 4; opacity: 0; }
+.its-tt.singing .tt-micglow { opacity: 0.9; animation: its-hotpulse 0.55s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.its-tt.singing .tt-singer > g { animation: its-breathe 0.55s ease-in-out infinite; }
+.its-tt .tt-lab { font-family: var(--display); font-size: 14px; letter-spacing: 1px; }
+.its-tt .tt-lab.t1 { fill: #FFB347; } .its-tt .tt-lab.t2 { fill: #6FA8FF; } .its-tt .tt-lab.comp { fill: #3AD4A9; }
+.its-tt .tt-lock { display: none; fill: #3AD4A9; stroke: #3AD4A9; stroke-width: 2.5; }
+.its-tt.kept .tt-lock { display: inline; }
+.its-tt .tt-wave { fill: none; stroke-width: 2.5; stroke-linecap: round; pointer-events: none; }
+.its-tt .tt-wave.t1 { stroke: #FFB347; } .its-tt .tt-wave.t2 { stroke: #6FA8FF; }
+.its-tt .tt-empty, .its-tt .tt-compempty { font-family: var(--display); font-size: 13px; fill: #8E8BC4; pointer-events: none; }
+.its-tt .tt-seg { fill: transparent; stroke: transparent; stroke-width: 2; pointer-events: none; }
+.its-tt .tt-seg.ready { pointer-events: all; cursor: pointer; stroke: #4F4C72; stroke-dasharray: 5 4; }
+.its-tt .tt-seg.ready:hover { fill: rgba(255, 255, 255, 0.06); }
+.its-tt .tt-seg.heard { stroke: #B4B0DA; stroke-dasharray: none; }
+.its-tt .tt-seg.chosen { stroke: #3AD4A9; stroke-width: 3; stroke-dasharray: none; }
+.its-tt .tt-segtxt { font-family: var(--display); font-size: 11px; fill: #E4E2F7; paint-order: stroke; stroke: #1B1838; stroke-width: 3px; pointer-events: none; }
+.its-tt .tt-badge { font-family: var(--display); font-size: 12px; fill: #E5383B; paint-order: stroke; stroke: #1B1838; stroke-width: 3px; pointer-events: none; }
+.its-tt .tt-badge.good { fill: #3AD4A9; }
+.its-tt .tt-slot { cursor: pointer; stroke: #121129; stroke-width: 2; }
+.its-tt .tt-slot.t1 { fill: #FFB347; fill-opacity: 0.55; } .its-tt .tt-slot.t2 { fill: #6FA8FF; fill-opacity: 0.55; }
+.its-tt .tt-slot:hover { fill-opacity: 0.8; }
+.its-tt .tt-slottxt { font-family: var(--display); font-size: 14px; fill: #fff; paint-order: stroke; stroke: #121129; stroke-width: 3px; pointer-events: none; }
+.its-tt .tt-link { fill: none; stroke-width: 3; stroke-dasharray: 6 5; pointer-events: none; }
+.its-tt .tt-link.t1 { stroke: #FFB347; } .its-tt .tt-link.t2 { stroke: #6FA8FF; }
+.its-tt .tt-head { stroke: #fff; stroke-width: 2.5; opacity: 0; pointer-events: none; }
+.reduce-motion .its-tt *, .reduce-motion .its-tt { animation: none !important; transition: none !important; }

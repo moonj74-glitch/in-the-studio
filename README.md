@@ -77,6 +77,13 @@ frequencies each part takes, with red where they fight; tap a band and drag its 
 The desk controls move with the picture. The artist says when their part steps out, when the words cut
 through, and when the guitar shrinks too far; A plays the starting mix as dashed rings. Goals and rewards are kept.
 
+**Take Two! is now a real session in the booth.** Four count-in lights, the REC lamp and Juniper
+singing into the mic; the waveform draws in on the session screen as each take records. Tap any line
+on the screen to hear it: Juniper owns up to the sharp line and the cough, and the line is tagged.
+Below, the comp lane shows which take each line comes from; tap a slot to switch, and dashed links
+show where each line comes from. Checking the originals puts a lock on both takes. The desk buttons,
+keyboard and screen reader route all still work. Goals and rewards are kept.
+
 ## New in 0.9.0: a playable Patch Wall
 
 The first session ("I can't hear myself") and Cable Crew are now played in a studio scene instead

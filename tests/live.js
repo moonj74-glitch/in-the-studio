@@ -318,6 +318,85 @@ async function open(p, prof, variant) {
   for (let i = 1; i <= 8; i++) await touch2('touchMove', fb2.x + 30, fb2.y + fb2.height * 0.12 - i * 25);
   await touch2('touchEnd'); await sleep(400);
   log((await p.evaluate(() => scrollY)) !== y2, 'Touch: a finger starting on empty space in the picture still scrolls the page');
+  await ctx.close();
+
+  // ================= Take Two!: the booth and the session screen =================
+  const openTT = async (pg, prof, variant) => {
+    await pg.goto(BASE + '?profile=' + prof);
+    await pg.click('#h-create'); await pg.click('#h-go-studio');
+    await pg.evaluate((v) => { const S = RC.studio; S.save.finishJob(S.slice, 'first'); for (let i = 0; i < v; i++) S.save.finishJob(S.slice, 'taketwo'); S.go('job', 'taketwo'); }, variant);
+    await pg.waitForSelector('.its-tt');
+    await pg.$eval('.its-tt', (el) => el.scrollIntoView({ block: 'center' }));
+  };
+  const tt = (pg, cls) => pg.$eval('.its-tt', (s, c) => s.classList.contains(c), cls);
+  const ttSeg = (n, li) => `.its-tt .tt-seg[data-t="${n}"][data-l="${li}"]`;
+  const badge = (pg, n, li) => pg.textContent(`.its-tt .tt-badge[data-t="${n}"][data-l="${li}"]`);
+  const waveLen = (pg, n) => pg.$eval(`.its-tt .tt-wave[data-t="${n}"]`, (e) => (e.getAttribute('d') || '').length);
+
+  // ---------------- Mouse ----------------
+  ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+  await openTT(p, 'TM' + Date.now().toString(36), 0);
+  log(/two takes/.test(await bub(p)) && /empty: record take 1/.test(await p.textContent('.its-tt')), 'Take Two! opens in the booth with an empty session screen; Juniper asks for two takes');
+  await p.click('#its-capture-1');
+  const counting = await p.waitForSelector('.its-tt .tt-count.on', { timeout: 4000 }).then(() => true, () => false);
+  const recLamp = await tt(p, 'recording');
+  const sang = await p.waitForSelector('.its-tt.singing', { timeout: 6000 }).then(() => true, () => false);
+  const midWave = await waveLen(p, 1);
+  await met(p, 'count', 25000);
+  const fullWave = await waveLen(p, 1);
+  log(counting && recLamp && sang && midWave > 0 && fullWave > midWave && /one more/.test(await bub(p)), 'Recording take 1: count-in lights, REC lamp, Juniper sings and the waveform draws in as it records', `count ${counting} rec ${recLamp} sing ${sang} wave ${midWave}->${fullWave}`);
+  await p.click('#its-capture-2'); await p.waitForSelector('.its-tt.singing', { timeout: 6000 }).catch(() => {});
+  await p.click(ttSeg(1, 0)); await sleep(300);
+  const keptRec = await tt(p, 'recording') && /wait for Juniper/.test(await p.textContent('.its-world .its-feedback')) && await p.$eval('#its-rec', (e) => e.classList.contains('on'));
+  log(keptRec && await met(p, 'two', 25000), 'Tapping a take-1 line while take 2 records does not cut the take: it keeps recording and finishes', `kept ${keptRec}`);
+  await p.click(ttSeg(1, 1)); await sleep(300);
+  const sharp = /sharp/.test(await badge(p, 1, 1)) && /sharp/.test(await bub(p));
+  await p.click(ttSeg(2, 2)); await sleep(300);
+  const cough = /cough/.test(await badge(p, 2, 2)) && /coughed/.test(await bub(p));
+  log(sharp && cough && await met(p, 'audition'), 'Tapping lines on the screen plays them; Juniper owns up to the sharp line and the cough, and the lines are marked', `sharp ${sharp} cough ${cough}`);
+  await p.click('#its-play-comp'); await sleep(200);
+  const notYet = !(await met(p, 'comp', 500)) && /line 2/.test(await bub(p));
+  await p.click('.its-tt .tt-slot[data-l="1"]');
+  const restarted = await met(p, 'comp', 1500);
+  const segNow = await p.$eval('[role=radiogroup][aria-label="Line 2"] [aria-checked="true"]', (e) => e.dataset.value);
+  const linkT2 = await p.$eval('.its-tt .tt-link[data-l="1"]', (e) => e.classList.contains('t2'));
+  await p.click('#its-play-comp'); await sleep(300);
+  log(notYet && restarted && segNow === '2' && linkT2 && await met(p, 'comp') && /keeper/.test(await bub(p)), 'Comp: the sharp line 2 is flagged; tapping its comp slot while it plays switches it to take 2 and restarts the comp (desk and link follow); it plays clean', `seg ${segNow} link ${linkT2} restarted ${restarted}`);
+  await p.click('#its-check-originals'); await p.click('#its-benny');
+  log(await met(p, 'kept') && await tt(p, 'kept') && /Wrap the session/.test(await p.textContent('.its-w-benny')), 'Check the originals: both takes show a lock; Benny says wrap');
+  await p.locator('.its-world').screenshot({ path: path.join(OUT, 'taketwo-desktop.png') });
+  await ctx.close();
+
+  // ---------------- Keyboard only (replay: the takes swap) ----------------
+  ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+  await openTT(p, 'TK' + Date.now().toString(36), 1);
+  const key = async (sel) => { await p.focus(sel); await p.keyboard.press('Enter'); };
+  await key('#its-capture-1'); await met(p, 'count', 25000);
+  await key('#its-capture-2'); await met(p, 'two', 25000);
+  await key('[data-take="1"] [data-line="2"]'); await sleep(200);
+  const kcough = /cough/.test(await badge(p, 1, 2));
+  await key('[data-take="2"] [data-line="1"]'); await sleep(200);
+  await p.focus('[role=radiogroup][aria-label="Line 3"] [aria-checked="true"]'); await p.keyboard.press('ArrowRight');
+  await key('#its-play-comp'); await sleep(200);
+  await key('#its-check-originals');
+  log(kcough && await met(p, 'audition') && await met(p, 'comp') && await met(p, 'kept'), 'Keyboard only: the replay swaps the takes (the cough is now in take 1); record, audition, comp and check by keys', `cough ${kcough}`);
+  await ctx.close();
+
+  // ---------------- Touch (iPhone 12 emulation) ----------------
+  ctx = await b.newContext(devices['iPhone 12']);
+  p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+  await openTT(p, 'TT' + Date.now().toString(36), 0);
+  await p.tap('#its-capture-1'); await met(p, 'count', 25000);
+  await p.tap('#its-capture-2'); await met(p, 'two', 25000);
+  await p.$eval('.its-tt', (el) => el.scrollIntoView({ block: 'center' }));
+  await p.tap(ttSeg(1, 0)); await p.tap(ttSeg(2, 1)); await sleep(200);
+  await p.tap('.its-tt .tt-slot[data-l="1"]');
+  await p.tap('#its-play-comp'); await sleep(200); await p.tap('#its-check-originals');
+  const ovT = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await p.screenshot({ path: path.join(OUT, 'taketwo-phone.png'), fullPage: true });
+  log(await met(p, 'audition') && await met(p, 'comp') && await met(p, 'kept') && ovT <= 0, 'Touch: the whole job by taps on the screen and buttons; no sideways scrolling', `overflow ${ovT}`);
   await b.close();
 
   log(errs.length === 0, 'No page errors' + (errs.length ? ': ' + errs.join('; ') : ''));

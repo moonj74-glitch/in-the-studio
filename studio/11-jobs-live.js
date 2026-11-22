@@ -486,7 +486,7 @@
   // TAKE TWO!
   // ===========================================================================
   S.defineJob({
-    id: 'taketwo', room: 'live', artist: 'juniper', title: 'Take Two!', variants: 2,
+    id: 'taketwo', room: 'live', artist: 'juniper', title: 'Take Two!', variants: 2, scene: true,
     request: 'Let\'s do two takes. Use the best bits of each — but don\'t throw anything away!',
     goals: [
       { id: 'count', text: 'Count Juniper in and capture take 1' },
@@ -497,8 +497,8 @@
     ],
     hints: [
       'Press **Count in and record**. You\'ll hear four clicks, then Juniper sings three lines.',
-      'Play each line from each take. One take has a line that goes **sharp** (a bit too high); the other has a **cough**.',
-      'For each line, pick the take where that line sounds right. If both are fine, either works.',
+      'Tap each line on the screen to hear it. One take has a line that goes **sharp** (a bit too high); the other has a **cough**.',
+      'For each line, pick the take where that line sounds right: tap its slot in the comp lane to switch. If both are fine, either works.',
     ],
     reed: [
       'Building a performance from the best parts of several takes is called **comping** (from "composite").',
@@ -512,6 +512,7 @@
       const dataFor = (n) => (swap ? 3 - n : n);
       const takes = {};
       const heard = { 1: false, 2: false };
+      const heardLine = { 1: [false, false, false], 2: [false, false, false] };
       const choice = [1, 1, 1];
       const p = api.player('takes');
       const fps = {};
@@ -521,36 +522,145 @@
       const compBox = h('div.its-comp');
       const fb = h('p.its-feedback', { 'aria-live': 'polite' });
       const rec = document.getElementById('its-rec');
+      const beat = 60 / A.lib.takeBpm;
+      const who = S.PEOPLE.juniper;
+
+      // ---------- the picture: Juniper in the booth, and the session on the big screen ----------
+      const T = A.lib.takeLineSpan(2)[1] + 0.5; // seconds shown across a lane
+      const WX0 = 372; const WW = 496;
+      const xOf = (t) => WX0 + clamp(t / T, 0, 1) * WW;
+      const LY = { 1: 98, 2: 172, comp: 264 };
+      const SPAN = [0, 1, 2].map((li) => A.lib.takeLineSpan(li));
+      const laneSvg = (n) => `<text x="296" y="${LY[n] - 4}" class="tt-lab t${n}">TAKE ${n}</text>
+        <g class="tt-lock" data-t="${n}" transform="translate(316 ${LY[n] + 14})"><rect x="-8" y="-2" width="16" height="12" rx="2"/><path d="M-5 -2 V-6 A5 5 0 0 1 5 -6 V-2" fill="none"/></g>
+        <rect x="${WX0}" y="${LY[n] - 26}" width="${WW}" height="52" rx="4" fill="#1B1838"/>
+        <path class="tt-wave t${n}" data-t="${n}"/>
+        <text class="tt-empty" data-t="${n}" x="${WX0 + WW / 2}" y="${LY[n] + 5}" text-anchor="middle">empty: record take ${n}</text>
+        ${SPAN.map(([a, b], li) => `<rect class="tt-seg" data-t="${n}" data-l="${li}" x="${xOf(a).toFixed(1)}" y="${LY[n] - 26}" width="${(xOf(b) - xOf(a)).toFixed(1)}" height="52" rx="4"/><text class="tt-segtxt" x="${(xOf(a) + 5).toFixed(1)}" y="${LY[n] - 13}">Line ${li + 1}</text><text class="tt-badge" data-t="${n}" data-l="${li}" x="${((xOf(a) + xOf(b)) / 2).toFixed(1)}" y="${LY[n] + 21}" text-anchor="middle"></text>`).join('')}`;
+      const stage = S.svg(`<svg class="its-w-stage its-tt" viewBox="0 0 900 340" role="img" aria-label="Juniper in the booth and the session screen: take 1, take 2 and your comp, line by line. Tap a line to hear it; tap a comp slot to switch takes.">
+        <rect width="900" height="340" fill="#2E2A55"/><rect y="320" width="900" height="20" fill="#4A3B5E"/>
+        <rect x="14" y="40" width="252" height="280" rx="8" fill="#244A5A" stroke="#1B1838" stroke-width="4"/><path d="M30 56 L62 56 L36 96 Z" fill="#fff" opacity="0.18"/>
+        <text x="140" y="34" text-anchor="middle" class="its-w-sign">THE BOOTH</text>
+        ${[0, 1, 2, 3].map((i) => `<circle class="tt-count" data-i="${i}" cx="${48 + i * 34}" cy="70" r="12"/><text x="${48 + i * 34}" y="75" text-anchor="middle" class="tt-cnum">${i + 1}</text>`).join('')}
+        <circle class="tt-rec" cx="228" cy="70" r="12"/><text x="228" y="96" text-anchor="middle" class="tt-small">REC</text>
+        <g class="tt-singer" transform="translate(70 128) scale(1.15)">${ui.figure(Object.assign({}, who.look, { accessory: 'headphones' }))}</g>
+        <circle class="tt-micglow" cx="196" cy="186" r="20"/>
+        <path d="M206 318 V196" stroke="#4F4C72" stroke-width="5"/><rect x="186" y="174" width="18" height="28" rx="9" fill="#B4B0DA" stroke="#121129" stroke-width="3"/>
+        <rect x="282" y="26" width="604" height="300" rx="8" fill="#121129" stroke="#8E8BC4" stroke-width="3"/>
+        <text x="584" y="50" text-anchor="middle" class="tt-tag">SESSION · ${A.lib.takeBpm} BPM · THREE LINES</text>
+        ${laneSvg(1)}${laneSvg(2)}
+        <text x="296" y="${LY.comp - 4}" class="tt-lab comp">COMP</text>
+        <rect x="${WX0}" y="${LY.comp - 26}" width="${WW}" height="52" rx="4" fill="#1B1838"/>
+        <text class="tt-compempty" x="${WX0 + WW / 2}" y="${LY.comp + 5}" text-anchor="middle">record both takes to build a comp</text>
+        ${SPAN.map(([a, b], li) => `<path class="tt-link" data-l="${li}"/><rect class="tt-slot" data-l="${li}" x="${xOf(a).toFixed(1)}" y="${LY.comp - 26}" width="${(xOf(b) - xOf(a)).toFixed(1)}" height="52" rx="4"/><text class="tt-slottxt" data-l="${li}" x="${((xOf(a) + xOf(b)) / 2).toFixed(1)}" y="${LY.comp + 6}" text-anchor="middle"></text>`).join('')}
+        <line class="tt-head" x1="0" x2="0" y1="64" y2="296"/>
+        <g class="its-w-point" opacity="0"><circle r="34" fill="none" stroke="#FFD166" stroke-width="5" stroke-dasharray="8 6"/><path d="M0 -60 L-10 -44 L10 -44Z" fill="#FFD166"/></g>
+      </svg>`);
+      const pointer = stage.querySelector('.its-w-point');
+      const head = stage.querySelector('.tt-head');
+      const peaks = {};
+      const wavePath = (n, upTo) => {
+        const pk = peaks[n]; if (!pk) return '';
+        const max = Math.max(0.05, ...pk); const D = takes[n] ? takes[n].data.length / takes[n].sr : T;
+        return pk.map((v, i) => { const t = i / pk.length * D; if (t > upTo || t > T) return ''; const x = xOf(t).toFixed(1); const hh = Math.max(1, v / max * 22).toFixed(1); return `M${x} ${LY[n] - hh}V${LY[n] + +hh}`; }).join('');
+      };
+      function draw() {
+        [1, 2].forEach((n) => {
+          stage.querySelector(`.tt-empty[data-t="${n}"]`).style.display = takes[n] || peaks[n] ? 'none' : '';
+          if (takes[n]) stage.querySelector(`.tt-wave[data-t="${n}"]`).setAttribute('d', wavePath(n, Infinity));
+          [0, 1, 2].forEach((li) => {
+            const seg = stage.querySelector(`.tt-seg[data-t="${n}"][data-l="${li}"]`);
+            seg.classList.toggle('ready', Boolean(takes[n])); seg.classList.toggle('heard', heardLine[n][li]);
+            seg.classList.toggle('chosen', Boolean(takes[1] && takes[2]) && choice[li] === n);
+            const bd = stage.querySelector(`.tt-badge[data-t="${n}"][data-l="${li}"]`);
+            bd.textContent = heardLine[n][li] ? problem(n, li) : '';
+            bd.classList.toggle('good', bd.textContent.includes('good'));
+          });
+        });
+        const both = Boolean(takes[1] && takes[2]);
+        stage.querySelector('.tt-compempty').style.display = both ? 'none' : '';
+        [0, 1, 2].forEach((li) => {
+          const n = choice[li]; const [a, b] = SPAN[li]; const x = ((xOf(a) + xOf(b)) / 2).toFixed(1);
+          const slot = stage.querySelector(`.tt-slot[data-l="${li}"]`);
+          slot.setAttribute('class', 'tt-slot' + (both ? ' t' + n : '')); slot.style.display = both ? '' : 'none';
+          stage.querySelector(`.tt-slottxt[data-l="${li}"]`).textContent = both ? 'Take ' + n : '';
+          const link = stage.querySelector(`.tt-link[data-l="${li}"]`);
+          link.setAttribute('class', 'tt-link t' + n); link.setAttribute('d', both ? `M${x} ${LY[n] + 26} V${LY.comp - 26}` : '');
+        });
+      }
+      // What a line has wrong with it (shown only after you have listened to it).
+      function problem(n, li) {
+        const notes = A.lib.takeNotes(dataFor(n)).filter((x) => x.line === li);
+        if (notes.some((x) => x.cough)) return 'cough';
+        if (notes.some((x) => Math.abs(x.c) > 30)) return 'sharp';
+        return '✓ good';
+      }
+      let ph = null; // what is playing: { lane: 1|2|'comp', off: seconds into the take at ctx time 'at', capture?: n }
+      ui.live(() => {
+        const now = A.ctx ? A.ctx.currentTime : 0;
+        const live = p.playing && ph;
+        const t = live ? ph.off + (now - ph.at) : -1;
+        stage.querySelectorAll('.tt-count').forEach((c, i) => c.classList.toggle('on', Boolean(live && ph.capture && t < 0 && t >= (i - 4) * beat)));
+        const singing = Boolean(live && ph.capture && t >= 0);
+        stage.classList.toggle('singing', singing); stage.classList.toggle('recording', Boolean(live && ph.capture));
+        if (singing && peaks[ph.capture]) stage.querySelector(`.tt-wave[data-t="${ph.capture}"]`).setAttribute('d', wavePath(ph.capture, t));
+        if (live && t >= 0 && t <= T) {
+          const y = ph.lane === 'comp' ? [LY[1] - 30, LY.comp + 30] : [LY[ph.lane] - 30, LY[ph.lane] + 30];
+          head.setAttribute('x1', xOf(t).toFixed(1)); head.setAttribute('x2', xOf(t).toFixed(1)); head.setAttribute('y1', y[0]); head.setAttribute('y2', y[1]);
+          head.style.opacity = '1';
+        } else head.style.opacity = '0';
+      });
+
+      // ---------- Juniper talks back ----------
+      const bubble = h('p.its-w-bubble', { 'aria-live': 'polite' }, h('b', 'Juniper (talkback): '), h('span', '“Let\'s do two takes. Use the best bits of each, but don\'t throw anything away!”'));
+      const say = (s) => { bubble.lastChild.textContent = '“' + s + '”'; bubble.classList.remove('pop'); void bubble.offsetWidth; bubble.classList.add('pop'); };
+
+      const recording = () => Boolean(p.playing && ph && ph.capture);
+      const busy = () => { if (recording()) fb.textContent = 'Recording… wait for Juniper to finish the take.'; return recording(); };
       const capture = (n) => {
+        if (busy()) return;
         const ctx = A.start(); if (!ctx) return;
-        const bpm = A.lib.takeBpm;
-        const beat = 60 / bpm;
         if (rec) rec.classList.add('on');
         fb.textContent = 'Count-in… 1, 2, 3, 4 — recording take ' + n + '.';
+        say('One, two, three, four…');
+        const data = A.data(key(n), ctx.sampleRate, fnFor(n));
+        peaks[n] = A.peaks(data, 160);
+        stage.querySelector(`.tt-wave[data-t="${n}"]`).setAttribute('d', '');
+        draw();
         p.play((c, t0) => {
-          const click = A.src(c, 'click' + bpm, A.lib.click(bpm), t0);
+          const click = A.src(c, 'click' + A.lib.takeBpm, A.lib.click(A.lib.takeBpm), t0);
           const voice = A.src(c, key(n), fnFor(n), t0 + 4 * beat);
           const out = c.createGain(); click.connect(out); voice.connect(out);
+          ph = { lane: n, off: 0, at: t0 + 4 * beat, capture: n };
           return { out, sources: [click, voice], dur: 4 * beat + voice.buffer.duration };
         }, { onEnd: () => {
           if (rec) rec.classList.remove('on');
-          const data = A.data(key(n), A.ctx.sampleRate, fnFor(n));
-          takes[n] = { data, sr: A.ctx.sampleRate };
-          fps[n] = S.util.hashFloats(data, 5);
+          const d = A.data(key(n), A.ctx.sampleRate, fnFor(n));
+          takes[n] = { data: d, sr: A.ctx.sampleRate };
+          fps[n] = S.util.hashFloats(d, 5);
           fb.textContent = 'Take ' + n + ' captured.';
+          say(n === 1 ? 'How was that? Let\'s do one more, just in case.' : 'That\'s two! Have a listen and pick the best bits.');
           api.goal(n === 1 ? 'count' : 'two');
           renderLane();
         } });
       };
       const playSpan = (n, t0, t1, li) => {
+        if (!takes[n] || busy()) return;
         p.play((ctx, start) => {
           const s = ctx.createBufferSource(); s.buffer = A.buffer(ctx, key(n), fnFor(n));
           s.start(start, t0, (t1 - t0) + 0.25);
+          ph = { lane: n, off: t0, at: start };
           return { out: s, sources: [s], dur: (t1 - t0) + 0.3 };
         });
         heard[n] = true;
         if (heard[1] && heard[2]) api.goal('audition');
-        if (li !== undefined) fb.textContent = 'Line ' + (li + 1) + ' from take ' + n + '.';
+        if (li !== undefined) {
+          heardLine[n][li] = true;
+          fb.textContent = 'Line ' + (li + 1) + ' from take ' + n + '.';
+          const pr = problem(n, li);
+          say(pr === 'cough' ? 'Ugh, sorry, I coughed in line ' + (li + 1) + '!' : pr === 'sharp' ? 'Ooh, I went a bit sharp on line ' + (li + 1) + ' there.' : 'Line ' + (li + 1) + ' of take ' + n + ' felt good.');
+        } else say('That\'s the whole of take ' + n + '.');
+        draw();
       };
       function pitchNote(n, li) {
         const notes = A.lib.takeNotes(dataFor(n)).filter((x) => x.line === li);
@@ -565,20 +675,22 @@
           lane.appendChild(h('div.its-take-lane', { dataset: { take: n } },
             h('div.row', h('b', 'Take ' + n), t ? null : h('button.btn.small.primary', { type: 'button', id: 'its-capture-' + n, disabled: n === 2 && !takes[1], onclick: () => capture(n) }, '⏺ Count in and record take ' + n)),
             t ? [
-              ui.wave(t.data, t.sr, { w: 560, h: 56, label: 'Take ' + n + ' waveform', marks: [0, 1, 2].map((li) => { const [a, b] = A.lib.takeLineSpan(li); return { t0: a, t1: b, color: li % 2 ? 'rgba(42,79,214,0.12)' : 'rgba(242,162,12,0.18)' }; }) }),
               h('div.row', h('button.btn.small.listen', { type: 'button', onclick: () => playSpan(n, 0, t.data.length / t.sr, undefined) }, '▶ Whole take'),
-                [0, 1, 2].map((li) => { const [a, b] = A.lib.takeLineSpan(li); return h('button.btn.small.listen', { type: 'button', dataset: { line: li, take: n }, onclick: () => playSpan(n, a, b, li) }, '▶ Line ' + (li + 1)); })),
+                [0, 1, 2].map((li) => { const [a, b] = SPAN[li]; return h('button.btn.small.listen', { type: 'button', dataset: { line: li, take: n }, onclick: () => playSpan(n, a, b, li) }, '▶ Line ' + (li + 1)); })),
               h('p.its-assist-only.small', 'Pitch guide: ' + [0, 1, 2].map((li) => 'line ' + (li + 1) + ' ' + pitchNote(n, li)).join(' · ')),
             ] : null));
         });
         renderComp();
+        draw();
       }
+      const segs = [];
+      const setChoice = (li, v) => { choice[li] = v; if (segs[li]) segs[li].set(v); api.goal('comp', false); draw(); if (p.playing && ph && ph.lane === 'comp') playComp(); };
       function renderComp() {
         S.clear(compBox);
         if (!takes[1] || !takes[2]) { compBox.appendChild(h('p.its-muted', 'Capture both takes to build a comp.')); return; }
         compBox.append(
           h('h3', 'Comp lane'),
-          h('div.its-comp-rows', [0, 1, 2].map((li) => ui.seg('Line ' + (li + 1), [{ value: 1, label: 'Take 1' }, { value: 2, label: 'Take 2' }], choice[li], (v) => { choice[li] = v; api.goal('comp', false); }))),
+          h('div.its-comp-rows', [0, 1, 2].map((li) => (segs[li] = ui.seg('Line ' + (li + 1), [{ value: 1, label: 'Take 1' }, { value: 2, label: 'Take 2' }], choice[li], (v) => setChoice(li, v))))),
           h('div.row', h('button.btn.primary', { type: 'button', id: 'its-play-comp', onclick: playComp }, '▶ Play the comp'), h('button.btn.small', { type: 'button', id: 'its-check-originals', onclick: checkOriginals }, 'Check the originals')));
       }
       function good(li, n) {
@@ -586,6 +698,7 @@
         return !notes.some((x) => x.cough || Math.abs(x.c) > 30);
       }
       function playComp() {
+        if (busy()) return;
         p.play((ctx, t0) => {
           const out = ctx.createGain();
           const srcs = [1, 2].map((n) => {
@@ -595,23 +708,66 @@
             s.connect(g); g.connect(out); s.start(t0);
             return s;
           });
-          return { out, sources: srcs, dur: srcs[0].buffer.duration };
+          ph = { lane: 'comp', off: 0, at: t0 };
+          return { out, sources: srcs, dur: Math.max(srcs[0].buffer.duration, srcs[1].buffer.duration) };
         });
         const ok = [0, 1, 2].every((li) => good(li, choice[li]));
         api.data.comp = choice.slice();
-        if (ok) { api.goal('comp'); fb.textContent = 'Playing the comp: ' + choice.map((c, i) => 'line ' + (i + 1) + ' from take ' + c).join(', ') + '. Every line is a keeper.'; }
+        if (ok) { api.goal('comp'); fb.textContent = 'Playing the comp: ' + choice.map((c, i) => 'line ' + (i + 1) + ' from take ' + c).join(', ') + '. Every line is a keeper.'; say('Every line is a keeper. That\'s the one!'); }
         else {
           const bad = [0, 1, 2].filter((li) => !good(li, choice[li])).map((li) => li + 1);
           fb.textContent = 'Playing the comp. Listen closely to line ' + bad.join(' and ') + ' — is that the better take for that line?';
+          say('Hmm, line ' + bad.join(' and ') + ' doesn\'t sound like my best.');
         }
       }
       function checkOriginals() {
         const okAll = [1, 2].every((n) => takes[n] && S.util.hashFloats(A.data(key(n), takes[n].sr, fnFor(n)), 5) === fps[n]);
         fb.textContent = okAll ? '✓ Take 1 and take 2 are both still here, sample for sample (fingerprints ' + fps[1].slice(0, 6) + ' and ' + fps[2].slice(0, 6) + ' match).' : 'Something changed in an original take!';
+        stage.classList.toggle('kept', okAll);
+        if (okAll) say('Both takes are still there? Good, I might want them later.');
         if (okAll && api.met('comp')) api.goal('kept');
       }
+
+      // ---------- the picture is playable too ----------
+      stage.addEventListener('click', (e) => {
+        const seg = e.target.closest('.tt-seg'); const slot = e.target.closest('.tt-slot');
+        if (seg) { const n = Number(seg.dataset.t); const li = Number(seg.dataset.l); playSpan(n, SPAN[li][0], SPAN[li][1], li); }
+        else if (slot && takes[1] && takes[2]) { const li = Number(slot.dataset.l); setChoice(li, choice[li] === 1 ? 2 : 1); }
+      });
+
+      // ---------- Benny points at the next useful thing ----------
+      const bennyBox = h('div.its-w-benny', { 'aria-live': 'polite' });
+      const segAt = (n, li) => [(xOf(SPAN[li][0]) + xOf(SPAN[li][1])) / 2, LY[n]];
+      const tip = () => {
+        if (!takes[1]) return { btn: '#its-capture-1', text: 'Count Juniper in and record take 1. Watch the four lights in the booth.' };
+        if (!takes[2]) return { btn: '#its-capture-2', text: 'Great. Now a second take, so you have choices.' };
+        if (!(heard[1] && heard[2])) { const n = heard[1] ? 2 : 1; return { at: segAt(n, 1), text: 'Listen to a line from each take. Tap a line on the screen.' }; }
+        const bad = [0, 1, 2].find((li) => !good(li, choice[li]));
+        if (bad !== undefined) return { at: [segAt(1, bad)[0], LY.comp], text: 'Something in line ' + (bad + 1) + ' of your comp isn\'t right. Listen to that line in both takes, then tap the comp slot to switch.' };
+        if (!api.met('comp')) return { btn: '#its-play-comp', text: 'Every line sounds right now. Play the comp to hear it.' };
+        if (!api.met('kept')) return { btn: '#its-check-originals', text: 'Last thing: prove both original takes are untouched.' };
+        return { text: 'Best of both takes, and nothing thrown away. Wrap the session!' };
+      };
+      const benny = h('button.btn', { type: 'button', id: 'its-benny', onclick: () => {
+        const t = tip();
+        S.clear(bennyBox).appendChild(ui.say('benny', t.text));
+        api.el.querySelectorAll('.its-pulse').forEach((b) => b.classList.remove('its-pulse'));
+        const btn = t.btn && api.el.querySelector(t.btn); if (btn) btn.classList.add('its-pulse');
+        if (t.at) {
+          pointer.setAttribute('transform', `translate(${t.at[0].toFixed(0)} ${t.at[1].toFixed(0)})`);
+          pointer.setAttribute('opacity', '1');
+          setTimeout(() => pointer.setAttribute('opacity', '0'), 3500);
+        }
+      } }, '💬 Benny, what should I look at?');
+
       renderLane();
-      api.el.appendChild(h('div.its-panel', h('p', 'Tempo ' + A.lib.takeBpm + ' BPM · three lines · nothing is timed — record and listen as many times as you like.'), lane, compBox, fb));
+      api.el.appendChild(h('div.its-world', { id: 'its-world' },
+        bubble,
+        h('div.its-w-stagewrap', stage),
+        h('div.row.its-w-controls', h('span.small', 'Tempo ' + A.lib.takeBpm + ' BPM · three lines · nothing is timed'), benny),
+        bennyBox,
+        h('div.its-w-panel', h('h3', '🎙️ Takes'), lane),
+        h('div.its-w-panel', compBox), fb));
     },
   });
 })(globalThis.RC || (globalThis.RC = {}));
