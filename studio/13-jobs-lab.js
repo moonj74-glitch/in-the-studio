@@ -137,7 +137,7 @@
         <g class="rv-cols"></g>
         <g clip-path="url(#rv-clip)"><g class="rv-rings"></g><path class="rv-first"/></g>
         <rect x="0" y="${FLOOR}" width="900" height="40" fill="#4A3B5E"/>
-        <g class="rv-singer"><g transform="translate(-36 -122) scale(0.72)">${ui.figure(who.look)}</g></g>
+        <g class="rv-singer"><g transform="translate(-36 -122) scale(0.72)"><g class="rv-singer-motion">${ui.figure(who.look)}</g></g></g>
         <g class="rv-chair"><path d="M-16 0 V-30 M16 0 V-14 M-16 -14 H18" stroke="#FFD166" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="-4" cy="-44" r="11" fill="#FFD166"/><text y="-62" text-anchor="middle" class="rv-small">YOU</text></g>
         <g class="rv-wallgrip"><rect x="-9" y="-40" width="18" height="80" rx="6"/><path d="M-3 -10 L-3 10 M3 -10 L3 10" stroke="#1B1838" stroke-width="2"/></g>
         <text class="rv-kind" x="450" y="52" text-anchor="middle"></text>

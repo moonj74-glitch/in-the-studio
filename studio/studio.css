@@ -636,7 +636,7 @@ svg .fig-eyes { transform-box: fill-box; transform-origin: center; animation: it
 .its-rv .rv-kind { font-family: var(--display); font-size: 16px; fill: #fff; paint-order: stroke; stroke: #1B1838; stroke-width: 4px; }
 .its-rv .rv-wallgrip { cursor: ew-resize; } .its-rv .rv-wallgrip rect { fill: #FFD166; stroke: #121129; stroke-width: 3; }
 .its-rv .rv-singer, .its-rv .rv-chair { cursor: ew-resize; }
-.its-rv.rolling .rv-singer > g { animation: its-breathe 0.6s ease-in-out infinite; }
+.its-rv.rolling .rv-singer-motion { animation: its-breathe 0.6s ease-in-out infinite; }
 .its-rv .rv-mat { cursor: pointer; } .its-rv .rv-mat rect { fill: #2E2A55; stroke: #8E8BC4; stroke-width: 2; }
 .its-rv .rv-mat text { font-family: var(--display); font-size: 12px; fill: #E4E2F7; pointer-events: none; }
 .its-rv .rv-mat.on rect { fill: #3AD4A9; stroke: #fff; } .its-rv .rv-mat.on text { fill: #121129; }

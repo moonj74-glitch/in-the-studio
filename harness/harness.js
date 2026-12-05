@@ -393,17 +393,38 @@
     body.check = hashStr(JSON.stringify(data));
     return H.BACKUP_PREFIX + b64e(JSON.stringify(body));
   };
+  const record = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+  const notesAreValid = (notes) => Array.isArray(notes) && notes.every((note) =>
+    Array.isArray(note) && note.length === 3 && note.every(Number.isFinite));
+  const songIsValid = (song) => record(song) && typeof song.id === 'string' && typeof song.title === 'string' &&
+    Number.isFinite(song.bpm) && song.bpm > 0 && Number.isInteger(song.bars) && song.bars > 0 &&
+    record(song.drums) && ['kick', 'snare', 'hat'].every((drum) => song.drums[drum] === undefined ||
+      (Array.isArray(song.drums[drum]) && song.drums[drum].every((step) => typeof step === 'boolean' || Number.isFinite(step)))) &&
+    notesAreValid(song.bass) && notesAreValid(song.melody) && Array.isArray(song.chords) &&
+    song.chords.every((chord) => typeof chord === 'string' && Object.hasOwn(CHORD_TONES, chord));
   // Parse and validate a backup. Never touches storage.
   H.readBackup = (text) => {
     const t = String(text || '').trim();
     if (!t.startsWith(H.BACKUP_PREFIX)) return { ok: false, error: 'This file isn\'t an In the Studio test backup (it doesn\'t start with ' + H.BACKUP_PREFIX + ').' };
     let body;
     try { body = JSON.parse(b64d(t.slice(H.BACKUP_PREFIX.length))); } catch (e) { return { ok: false, error: 'This backup is damaged: it can\'t be decoded.' }; }
-    if (!body || body.format !== 'ITS-HARNESS-BACKUP' || typeof body.data !== 'object') return { ok: false, error: 'This backup is damaged: required parts are missing.' };
+    if (!record(body) || body.format !== 'ITS-HARNESS-BACKUP' || !record(body.data)) return { ok: false, error: 'This backup is damaged: required parts are missing.' };
     if (!Number.isInteger(body.fv) || body.fv > H.FV) return { ok: false, newer: true, error: 'This backup was made by a newer version (format ' + body.fv + '). This build reads format ' + H.FV + '. Nothing was changed.' };
     if (hashStr(JSON.stringify(body.data)) !== body.check) return { ok: false, error: 'This backup is damaged: its contents don\'t match its checksum.' };
     const d = body.data;
-    if (!d.character || typeof d.character.name !== 'string' || !Array.isArray(d.songs) || !d.wardrobe || !d.city) return { ok: false, error: 'This backup is damaged: the character, songs, wardrobe or city progress is missing.' };
+    const look = d.character && d.character.look;
+    if (!record(d.character) || typeof d.character.name !== 'string' || !record(look) ||
+        ['skin', 'hairColor', 'top'].some((key) => look[key] !== undefined && (!Number.isInteger(look[key]) || look[key] < 0)) ||
+        (look.topColor && (typeof look.topColor !== 'string' || !/^#[\da-f]{6}$/i.test(look.topColor)))) {
+      return { ok: false, error: 'This backup is damaged: the character is missing or invalid.' };
+    }
+    if (!record(d.wardrobe) || !Array.isArray(d.wardrobe.owned) || !record(d.wardrobe.worn) ||
+        Object.values(d.wardrobe.worn).some((item) => item !== null && typeof item !== 'string') || !record(d.city)) {
+      return { ok: false, error: 'This backup is damaged: the wardrobe or city progress is missing or invalid.' };
+    }
+    if (!Array.isArray(d.songs)) return { ok: false, error: 'This backup is damaged: the song list is missing.' };
+    const invalidSong = d.songs.findIndex((song) => !songIsValid(song));
+    if (invalidSong !== -1) return { ok: false, error: 'This backup is damaged: Song ' + (invalidSong + 1) + ' has missing or invalid music data.' };
     let studio = null;
     if (d.venues && d.venues.studio) {
       const r = S.save.check(d.venues.studio);

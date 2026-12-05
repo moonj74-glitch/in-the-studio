@@ -149,7 +149,13 @@
       }
       function move(di, ai) {
         pos.di = clamp(di, 0, DISTS.length - 1); pos.ai = ((ai % ANGLES.length) + ANGLES.length) % ANGLES.length;
-        if (p.playing && p.graph && p.graph.set && !p.graph.ab) p.graph.set({ dist: d(), angle: ang() });
+        if (p.playing && p.graph && p.graph.set) {
+          p.graph.set({ dist: d(), angle: ang() });
+          if (p.graph.ab) {
+            p.graph.ab = false;
+            abInfo.textContent = 'Listening live.';
+          }
+        }
         if (p.playing) { seen.add(pos.di + ':' + pos.ai); if (seen.size >= 3) api.goal('move'); }
         draw();
         react();
