@@ -95,6 +95,10 @@
     if (!raf) raf = requestAnimationFrame(tick);
     // The first tap anywhere starts the audio engine, so sounds can be prepared before Play is pressed.
     root.addEventListener('pointerdown', () => A.start(), { once: true, capture: true });
+    // Older iOS Safari (<13) has no Pointer Events; touchend covers the first tap there.
+    root.addEventListener('touchend', () => A.start(), { once: true, capture: true, passive: true });
+    // Fast close: best-effort flush of unsaved studio progress on pagehide.
+    window.addEventListener('pagehide', () => { try { if (S.persist && !S.readOnly) S.persist(); } catch (e) {} });
     if (note) setTimeout(() => ui.toast(note, 'warn'), 50);
     S.go('lobby');
     if (S.firstVisit && !S.readOnly) S.persist();
