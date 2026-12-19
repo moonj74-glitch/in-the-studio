@@ -1,1 +1,7 @@
 *.zip
+
+# Test-run screenshots (produced by smoke/layout/scene runs)
+desktop-*.png
+phone-*.png
+small-phone-*.png
+keyboard-*.png

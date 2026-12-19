@@ -529,12 +529,13 @@
         h('button.btn', { onclick: () => S.go('lounge') }, '🛋️ Lounge: gear, shelf, library'),
         h('button.btn', { onclick: () => S.go('golden'), disabled: !firstDone }, '👂 Golden Ears practice'),
         h('button.btn', { onclick: () => S.go('lab'), disabled: !firstDone }, '🧪 Sound Lab free play'),
-        h('button.btn', { onclick: () => S.go('freemix'), disabled: !firstDone }, '🎚️ Free mix (ungraded)')),
+        h('button.btn', { onclick: () => S.go('freemix'), disabled: !firstDone }, '🎚️ Free mix (ungraded)'),
+        h('button.btn', { id: 'its-console8', onclick: () => S.go('console8'), disabled: !firstDone }, '🎛️ 8-track console (import + mix)')),
       ui.check('Interface sounds (cable clicks, checklist chimes)', S.slice.settings.sfx !== false, (on) => { S.slice.settings.sfx = on; A.sfxOn = on; S.persist(); })));
   };
 
   // A suggested learning order: patching first, then the room, then effects, then mixing.
-  const SUGGESTED = ['first', 'cable', 'where', 'mic', 'room', 'hotline', 'taketwo', 'reverb', 'echo', 'flange', 'comp', 'makeroom', 'finale'];
+  const SUGGESTED = ['first', 'cable', 'where', 'mic', 'phase', 'room', 'hotline', 'taketwo', 'reverb', 'echo', 'flange', 'comp', 'makeroom', 'finale'];
   // The full job board. On phones it folds away (the room tiles and Up next cover getting around);
   // on wider screens it is always open.
   function sessionBoard(firstDone) {

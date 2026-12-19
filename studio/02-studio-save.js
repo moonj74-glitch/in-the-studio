@@ -8,9 +8,11 @@
   const S = RC.studio;
   const { clone, clamp } = S.util;
 
-  S.JOB_IDS = ['first', 'where', 'cable', 'mic', 'room', 'hotline', 'taketwo', 'reverb', 'echo', 'flange', 'comp', 'makeroom', 'finale'];
+  S.JOB_IDS = ['first', 'where', 'cable', 'mic', 'room', 'hotline', 'taketwo', 'reverb', 'echo', 'flange', 'comp', 'makeroom', 'finale', 'phase'];
   // The twelve listed activities (the first session is the opening job before them).
-  S.ACTIVITY_IDS = S.JOB_IDS.filter((id) => id !== 'first');
+  // 'phase' (added 2026-12-18, section F) is a bonus job: playable and rewarded
+  // like any job, but not counted toward the twelve-activity cap/rank design.
+  S.ACTIVITY_IDS = S.JOB_IDS.filter((id) => id !== 'first' && id !== 'phase');
 
   S.REWARDS = {
     'wear.headphones': { kind: 'wearable', slot: 'head', name: 'Engineer headphones', from: 'First session: "I can\'t hear myself"' },
@@ -84,11 +86,12 @@
     comp: ['decor.cassettes', 'egg.squeeze'],
     makeroom: ['decor.panel'],
     finale: ['wear.jacket', 'decor.goldrecord'],
+    phase: [], // bonus job (section F): completion is its own reward, no item
   };
 
   const LOUNGE_SPOTS = ['wall-left', 'wall-right', 'shelf-top', 'desk', 'floor', 'window'];
   S.LOUNGE_SPOTS = LOUNGE_SPOTS;
-  const SESSION_KINDS = ['city-copy', 'finale', 'freemix'];
+  const SESSION_KINDS = ['city-copy', 'finale', 'freemix', 'console8'];
   const MAX_SESSIONS = 40;
 
   const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -144,6 +147,16 @@
     if (Array.isArray(raw.sessions)) {
       const seen = new Set();
       raw.sessions.slice(0, MAX_SESSIONS).forEach((s) => {
+        // console8 sessions carry their own payload (track sources, rack); the
+        // generic branch below would drop it, so delegate to the console module.
+        // Fail closed when the module is not loaded (e.g. plain-Node test context).
+        if (isObj(s) && s.kind === 'console8') {
+          const v = (S.console8 && S.console8.validateSession) ? S.console8.validateSession(s) : { ok: false };
+          if (!v.ok || seen.has(v.session.id)) { problems.push('session'); return; }
+          seen.add(v.session.id);
+          out.sessions.push(v.session);
+          return;
+        }
         if (!isObj(s) || !isStr(s.id, 80) || seen.has(s.id) || !SESSION_KINDS.includes(s.kind) || !isStr(s.title, 80) || !isObj(s.mix)) { problems.push('session'); return; }
         seen.add(s.id);
         out.sessions.push({
