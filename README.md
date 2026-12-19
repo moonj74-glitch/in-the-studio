@@ -1,6 +1,6 @@
 # In the Studio 0.10.0-draft
 
-**In the Studio** is a recording-engineer game. It is a complete standalone app with no Riff City dependency. You make an engineer, then work through thirteen studio jobs across five rooms, collect gear and Sound Eggs, and save your own mixes. It runs entirely in the browser, works offline once opened from a local address, and can be installed as an app.
+**In the Studio** is a recording-engineer game. It is a complete standalone app with no Riff City dependency. You make an engineer, then work through thirteen studio jobs — plus a bonus phase job — across five rooms, collect gear and Sound Eggs, and save your own mixes. It runs entirely in the browser, works offline once opened from a local address, and can be installed as an app.
 
 Nothing here reads or writes Riff City, Drop the Beat or any other game's data. Every save key starts with `itsh:`, and `tests/safety.js` checks that other games' saves on the same address stay byte-for-byte untouched. The venue lives in `studio/`; if it is ever placed inside Riff City, everything it needs from the city goes through one adapter (see the last section).
 
@@ -100,21 +100,22 @@ Under **Advanced: profiles and test tools** on the home screen:
 
 - **Rooms:** Live Room, Control Room, Patch Wall, Sound Lab, Lounge.
 - **People:** Benny (hints), Dr. Reed (explanations), and simulated artists.
-- **Jobs** (13: the first session plus the twelve activities):
+- **Jobs** (14: the first session, the twelve activities, and the bonus Phase and Polarity job):
   - Patch Wall: First session, Where's the Sound?, Cable Crew
-  - Live Room: Mic Detective, Room Rescue, Take Two!
+  - Live Room: Mic Detective, Room Rescue, Take Two!, Phase and Polarity (bonus — not counted toward the twelve-activity cap)
   - Control Room: Headphone Hotline, Compression Coach, Make Some Room, The Session Finale
   - Sound Lab: Reverb Rooms, Echo Courier, Flange Flight
 - **Extras:**
   - Golden Ears (optional A/B listening practice)
   - Sound Lab free play (experiments that count toward eggs and rare variants)
   - Free Mix (ungraded; can open a separate session version of a city song)
+  - 8-track console (import your own audio files or use synthesized loops, mix eight tracks into a stereo bus with an effects rack; sessions save settings and file names only)
 - **Lounge:** wear studio gear, display decorations, Sound Egg shelf with hatch routes and rare-variant clues, a library of saved mixes, and collection rewards.
 - **Volume:** the listening volume in the top bar is separate from every mix and every score. Meters read the mix before the volume control.
 
 ## Tests
 
-With the server running:
+Unit suites need only Node. Browser suites need the server running (`phase.js`, `console8.js` and `effects-rack.js` start their own):
 
 ```
 node tests/unit-save.js
