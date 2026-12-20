@@ -164,6 +164,7 @@
   function host() {
     const d = env.data;
     return {
+      id: H.profile, // lets the venue tell a remount on the same profile from a different one
       character: () => d.character,
       renderFigure: (look, wear) => H.figure(look, wear),
       wardrobe: {
@@ -197,7 +198,9 @@
       venue: {
         load: (id) => (d.venues && d.venues[id] ? clone(d.venues[id]) : null),
         save: (id, slice) => {
-          const next = clone(d);
+          // Merge into this tab's current data, not the copy this host object was made from:
+          // a save bound to an earlier visit's host must not roll back later progress.
+          const next = clone(env.data);
           next.venues = next.venues || {};
           next.venues[id] = slice;
           const r = H.write(next);
