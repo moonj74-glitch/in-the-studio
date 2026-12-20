@@ -66,6 +66,16 @@
   };
   S.text = (k) => (S.host && S.host.text && S.host.text[k]) || TEXT[k];
 
+  let lastConfirmedSave = null;
+  let pendingSave = null;
+  let mounted = false;
+  function flushDirty() {
+    if (!mounted || !S.slice || S.readOnly) return;
+    const current = JSON.stringify(S.slice);
+    if (current !== lastConfirmedSave && current !== pendingSave) return S.persist();
+  }
+  function onPageHide() { try { flushDirty(); } catch (e) {} }
+
   S.mount = (el, host) => {
     S.host = host;
     const loaded = host.venue.load('studio');
@@ -79,6 +89,9 @@
     }
     S.firstVisit = !slice;
     S.slice = slice || S.save.empty();
+    lastConfirmedSave = slice ? JSON.stringify(S.slice) : null;
+    pendingSave = null;
+    mounted = true;
     // Make sure the wardrobe holds every studio wearable this save owns (idempotent).
     S.save.owned(S.slice, 'wearable').forEach((id) => host.wardrobe.grant(id, S.REWARDS[id]));
     A.listenVolume = S.slice.settings.listenVolume;
@@ -97,13 +110,16 @@
     root.addEventListener('pointerdown', () => A.start(), { once: true, capture: true });
     // Older iOS Safari (<13) has no Pointer Events; touchend covers the first tap there.
     root.addEventListener('touchend', () => A.start(), { once: true, capture: true, passive: true });
-    // Fast close: best-effort flush of unsaved studio progress on pagehide.
-    window.addEventListener('pagehide', () => { try { if (S.persist && !S.readOnly) S.persist(); } catch (e) {} });
+    // Fast close: flush changed studio data only while the venue is mounted.
+    window.addEventListener('pagehide', onPageHide);
     if (note) setTimeout(() => ui.toast(note, 'warn'), 50);
     S.go('lobby');
     if (S.firstVisit && !S.readOnly) S.persist();
   };
   S.unmount = () => {
+    flushDirty();
+    mounted = false;
+    window.removeEventListener('pagehide', onPageHide);
     leaveScreen();
     A.stopAll();
     cancelAnimationFrame(raf); raf = 0;
@@ -118,15 +134,18 @@
     // Every studio wearable the save owns is in the city wardrobe (grant is idempotent).
     S.save.owned(S.slice, 'wearable').forEach((id) => S.host.wardrobe.grant(id, S.REWARDS[id]));
     const snapshot = S.util.clone(S.slice);
+    const signature = JSON.stringify(snapshot);
+    pendingSave = signature;
     setStatus('saving');
     saving = saving.then(() => S.host.venue.save('studio', snapshot)).then((r) => {
-      if (r && r.ok) setStatus('saved');
+      if (pendingSave === signature) pendingSave = null;
+      if (r && r.ok) { lastConfirmedSave = signature; setStatus('saved'); }
       else {
         setStatus('error', (r && r.reason) || 'not saved');
         ui.toast('Not saved: ' + ((r && r.reason) || 'storage refused the write') + '. Your progress is still here in this tab.', 'warn');
       }
       return r;
-    }).catch((e) => { setStatus('error', e.message); return { ok: false, reason: e.message }; });
+    }).catch((e) => { if (pendingSave === signature) pendingSave = null; setStatus('error', e.message); return { ok: false, reason: e.message }; });
     return saving;
   };
   function setStatus(kind, msg) {
@@ -179,7 +198,7 @@
       A.setListenVolume(vol.value / 100);
       volOut.textContent = vol.value + '%';
       S.slice.settings.listenVolume = vol.value / 100;
-      clearTimeout(volTimer); volTimer = setTimeout(() => S.persist(), 800);
+      clearTimeout(volTimer); volTimer = setTimeout(flushDirty, 800);
     });
     return h('header.its-top',
       h('button.its-word', { onclick: () => S.go('lobby'), 'aria-label': 'In the Studio lobby' }, h('span', 'IN THE'), h('span', 'STUDIO')),
