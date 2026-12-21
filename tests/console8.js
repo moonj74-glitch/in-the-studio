@@ -55,10 +55,11 @@ function startServer() {
       const child = spawn(a.cmd, a.args, { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
       let errText = '';
       child.stderr.on('data', (d) => { errText += d; });
-      child.on('error', () => tryNext(i + 1));
+      let started = null;
+      child.on('error', () => { clearTimeout(started); tryNext(i + 1); }); // never return a missing command as the server
       child.on('exit', (code) => { if (code !== null && code !== 0) console.error('server exited (' + code + '): ' + errText.slice(0, 300)); });
       // give it a moment to bind; readiness is confirmed by waitReady below
-      setTimeout(() => resolve(child), 400);
+      started = setTimeout(() => resolve(child), 400);
     };
     tryNext(0);
   });
