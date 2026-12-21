@@ -23,6 +23,7 @@
   // Test hooks: lets a tester (or the automated playthrough) simulate storage trouble.
   const test = globalThis.__itsTest = globalThis.__itsTest || { failWrites: 0, corruptNextWrite: false };
 
+  let generation = 0; // changes on restore/recovery, independent of ordinary save revisions
   let env = null;         // the envelope this tab loaded / last wrote
   let stale = false;
 
@@ -60,6 +61,7 @@
       try { if (storedRaw) s.setItem(KEY, storedRaw); } catch (e) { /* leave it */ }
       return { ok: false, reason: 'storage did not confirm the write (read-back mismatch); the previous save was put back' };
     }
+    if (next.kind === "restore" || next.kind === "recover") { generation++; if (liveHost) liveHost.generation = generation; }
     env = next;
     return { ok: true, rev: next.rev };
   };
@@ -162,8 +164,10 @@
   };
 
   function host() {
+    const origin = generation;
     const d = env.data;
     return {
+      generation: origin,
       id: H.profile, // lets the venue tell a remount on the same profile from a different one
       character: () => d.character,
       renderFigure: (look, wear) => H.figure(look, wear),
@@ -198,6 +202,7 @@
       venue: {
         load: (id) => (d.venues && d.venues[id] ? clone(d.venues[id]) : null),
         save: (id, slice) => {
+          if (origin !== generation) return Promise.resolve({ ok: false, reason: 'another save was restored' });
           // Merge into this tab's current data, not the copy this host object was made from:
           // a save bound to an earlier visit's host must not roll back later progress.
           const next = clone(env.data);
