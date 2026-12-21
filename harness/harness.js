@@ -25,6 +25,9 @@
 
   let env = null;         // the envelope this tab loaded / last wrote
   let stale = false;
+  // A stale tab never gets another chance to save, so its message must say how to keep the change instead.
+  const STALE = { ok: false, stale: true, reason: 'this tab is out of date — newer progress was saved in another tab',
+    help: 'Use “Download this tab’s version” at the top of the page to keep it.' };
   let generation = 1;          // goes up when the whole save is replaced (restore, recover), so older studio saves cannot land on it
 
   // ---------------------------------------------------------------------------
@@ -43,11 +46,11 @@
   H.write = (data, opts) => {
     const s = ls();
     if (!s) return { ok: false, reason: 'browser storage is blocked' };
-    if (stale) return { ok: false, stale: true, reason: 'this tab is out of date — newer progress was saved in another tab' };
+    if (stale) return STALE;
     const storedRaw = readRaw(KEY);
     const stored = parseEnv(storedRaw);
     const myRev = env ? env.rev : 0;
-    if (stored && stored.rev !== myRev) { markStale(); return { ok: false, stale: true, reason: 'this tab is out of date — newer progress was saved in another tab' }; }
+    if (stored && stored.rev !== myRev) { markStale(); return STALE; }
     const next = { format: H.FORMAT, fv: H.FV, rev: (stored ? stored.rev : 0) + 1, savedAt: Date.now(), tab: H.TAB, kind: (opts && opts.kind) || 'save', data };
     const text = JSON.stringify(next);
     try {
@@ -69,6 +72,7 @@
     stale = true;
     const bar = document.getElementById('h-stale');
     if (bar) bar.hidden = false;
+    showUnsaved();
   }
   globalThis.addEventListener('storage', (e) => {
     if (e.key !== KEY) return;
@@ -371,6 +375,15 @@
     clear(box);
     const kept = env && S.unsavedFor(host());
     if (!kept) return;
+    if (stale) {
+      box.appendChild(h('div.h-card.h-notsaved', { role: 'alert' },
+        h('p', h('b', 'Your last studio change can’t be saved from this tab. '), 'Newer progress was saved in another tab, and this change was not put on top of it.'),
+        h('p', 'To keep the change, download this tab’s version. After loading the newer progress, “Restore from a backup” shows you what is in that file, and replaces nothing until you say so.'),
+        h('div.h-row',
+          h('button.btn.primary', { id: 'h-keep-tab', type: 'button', onclick: H.downloadThisTab }, '⬇ Download this tab’s version'),
+          h('button.btn', { id: 'h-load-newer', type: 'button', onclick: () => location.reload() }, 'Load the newer progress'))));
+      return;
+    }
     box.appendChild(h('div.h-card.h-notsaved', { role: 'alert' },
       h('p', h('b', 'Your last studio change is not saved yet. '), 'Reason: ' + kept.reason + '. It is still safe in this tab. Do not close the tab until it is saved.'),
       h('button.btn.primary', { id: 'h-retry-save', type: 'button', onclick: () => {
@@ -441,11 +454,24 @@
   function downloadBackup() {
     const fresh = parseEnv(readRaw(KEY));
     if (!fresh) { toast('Nothing saved yet.'); return; }
-    const text = H.makeBackup(fresh.data);
-    const blob = new Blob([text], { type: 'text/plain' });
-    const a = h('a', { href: URL.createObjectURL(blob), download: 'In the Studio test backup - ' + fresh.data.character.name.replace(/[^A-Za-z0-9 -]/g, '') + ' - ' + new Date().toISOString().slice(0, 10) + '.txt' });
-    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    saveFile(fresh.data, 'In the Studio test backup');
     toast('Backup downloaded. It includes your character, songs, city progress and all your studio work.');
+  }
+  // What this tab has, unsaved studio change included, as an ordinary backup file. Storage is not touched.
+  H.downloadThisTab = () => {
+    if (!env) return;
+    const data = clone(env.data);
+    const kept = S.unsavedFor(host());
+    const slice = S.liveSlice() || (kept && clone(kept.snapshot));
+    if (slice) data.venues = Object.assign({}, data.venues, { studio: slice });
+    saveFile(data, 'In the Studio - this tab');
+    toast('Downloaded this tab’s version. The newer progress from the other tab was not changed.');
+  };
+  function saveFile(data, title) {
+    const text = H.makeBackup(data);
+    const blob = new Blob([text], { type: 'text/plain' });
+    const a = h('a', { href: URL.createObjectURL(blob), download: title + ' - ' + data.character.name.replace(/[^A-Za-z0-9 -]/g, '') + ' - ' + new Date().toISOString().slice(0, 10) + '.txt' });
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   }
 
   function pickRestore() {

@@ -96,6 +96,8 @@
 
   // Progress from an earlier visit that storage refused, for a home screen that wants to show or retry it.
   S.unsavedFor = (host) => newestOf(S.unsavedFromEarlierVisit.filter((k) => sameRecord(k, host)));
+  // The studio record on screen now, saved or not, or null when the studio is closed or read-only.
+  S.liveSlice = () => (mounted && !S.readOnly && S.slice ? S.util.clone(S.slice) : null);
   S.retryUnsaved = (host) => {
     const kept = S.unsavedFor(host);
     if (!kept) return Promise.resolve({ ok: true, nothing: true });
@@ -222,7 +224,9 @@
         if (pendingSave === sig) pendingSave = null;
         if (latest !== entry) return; // a newer save that contains this change is still on its way
         setStatus('error', reason);
-        ui.toast(myVisit === visit ? 'Not saved: ' + reason + '. Your progress is still here in this tab.'
+        // r.help comes from a host that can no longer save at all, and says what to do instead of trying again.
+        if (r && r.help) ui.toast('Not saved: ' + reason + '. ' + r.help, 'warn');
+        else ui.toast(myVisit === visit ? 'Not saved: ' + reason + '. Your progress is still here in this tab.'
           : 'Your last studio change was not saved: ' + reason + '. It is still on this screen and will be tried again when you change something or leave.', 'warn');
         return;
       }
@@ -235,7 +239,7 @@
       if (S.unsavedFromEarlierVisit.some((k) => samePlace(k, entry) && k.seq > entry.seq)) return;
       dropKept((k) => samePlace(k, entry));
       S.unsavedFromEarlierVisit.push(Object.assign({}, entry, { reason, at: Date.now() }));
-      if (mounted) ui.toast('A save from your earlier studio visit did not reach storage (' + reason + '). It is kept in this tab.', 'warn');
+      if (mounted) ui.toast('A save from your earlier studio visit did not reach storage (' + reason + '). ' + ((r && r.help) || 'It is kept in this tab.'), 'warn');
       S.bus.emit('unsaved', { host, reason });
     };
     saving = saving.then(() => {

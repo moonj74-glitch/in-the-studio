@@ -19,7 +19,7 @@
   body { background: var(--paper); color: var(--ink); font-family: 'Atkinson Hyperlegible', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 17px; line-height: 1.5; }
   .h-banner { background: #1B1838; color: #FFD166; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.78rem; padding: 6px 16px; display: flex; gap: 12px; flex-wrap: wrap; justify-content: space-between; }
   .h-stale { background: #D42A7C; color: #fff; padding: 10px 16px; font-weight: 700; }
-  .h-stale button { margin-left: 8px; }
+  .h-stale .btn.small { margin: 6px 8px 0 0; min-height: 44px; }
   #h-app > section, #h-app > main { max-width: 1000px; margin: 0 auto; padding: 16px; }
   .h-card { background: var(--card); border: 2px solid var(--ink); border-radius: 8px; padding: 14px; box-shadow: 4px 4px 0 var(--ink); margin: 14px 0; }
   .h-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
@@ -78,7 +78,7 @@
 </head>
 <body>
 <footer><span id="h-profile" class="h-profile"></span></footer>
-<div class="h-stale" id="h-stale" hidden role="alert">This tab is out of date: newer progress was saved in another tab. Nothing from this tab will overwrite it. <button class="btn small" onclick="location.reload()">Reload this tab</button></div>
+<div class="h-stale" id="h-stale" hidden role="alert">This tab is out of date: newer progress was saved in another tab, so this one can’t save. Loading it leaves behind what only this tab has.<br><button class="btn small" id="h-stale-keep" type="button" onclick="RC.harness.downloadThisTab()">⬇ Download this tab’s version</button> <button class="btn small" id="h-stale-load" type="button" onclick="location.reload()">Load the newer progress</button></div>
 <div id="h-app"></div>
 <div id="h-toasts" aria-live="polite"></div>
 <noscript><p style="padding:16px">In the Studio needs JavaScript.</p></noscript>

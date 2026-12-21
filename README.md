@@ -85,7 +85,7 @@ of menus:
 - **Your engineer:** your progress at a glance, and **Edit name and look** at any time.
 - **Your songs:** two starter songs you can play. In the studio, Free Mix opens them as separate session versions; the originals never change.
 - **Settings:** **Reduce motion** turns off spinning reels, blinking lights and animated scopes.
-- **Saves and backups:** saving is automatic. Download a backup, restore one (with a preview first), or recover the save from before the last restore.
+- **Saves and backups:** saving is automatic. Download a backup, restore one (with a preview first), or recover the save from before the last restore. If a second tab saves newer progress, the first tab can no longer save. It says so and offers its own version as a backup file; nothing is merged.
 - **Install:** when served from a local address (the launch files do this), the browser can install it as an app, and it opens offline after the first visit.
 
 ## Profiles and test tools
@@ -133,7 +133,7 @@ node tests/console8.js
 node tests/effects-rack.js
 ```
 
-`phase.js`, `console8.js` and `effects-rack.js` start their own servers on ports 8715/8716/8717; the others use `ITS_URL` or `http://127.0.0.1:8714/index.html`. `effects-rack.js` verifies the section-E cores register in the rack and audibly process a looped imported sine (drive: −12.0 → −0.6 dB, bypass restores −12.0 dB exactly).
+`stale-tab.js` and `remount-recovery.js` start their own servers. `phase.js`, `console8.js` and `effects-rack.js` start theirs on ports 8715/8716/8717; the others use `ITS_URL` or `http://127.0.0.1:8714/index.html`. `effects-rack.js` verifies the section-E cores register in the rack and audibly process a looped imported sine (drive: −12.0 → −0.6 dB, bypass restores −12.0 dB exactly).
 
 Known pre-existing failures on branch `vibe/20261216-touchend-pagehide` (verified present on the stashed base before section F, so NOT caused by 0.10.0-draft): `scene.js` "Browser restart: save byte-identical" and `playthrough.js` "Close and reopen the browser: save identical". The pagehide save flush (commit `3adf269`) bumps `rev`/`savedAt`/`updatedAt` when the browser closes; save content is intact, only revision/timestamps change. Parked for a separate fix (dirty-check before persist, or test tolerance).
 
