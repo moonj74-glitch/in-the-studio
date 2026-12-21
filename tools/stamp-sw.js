@@ -17,21 +17,33 @@ function swFiles(swText) {
   return [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]);
 }
 
-/* Canonical bytes for a FILES entry: file contents, or for a directory a marker over its sorted
-   entry names (a directory entry stands for the app shell; its files are listed individually). */
-function readEntry(rel) {
+/* Canonical bytes for a FILES entry, independent of checkout line endings:
+   - './' is the app-shell alias: the HTTP ./ request serves index.html, so hash index.html's bytes
+     (never the directory listing, which would include .git/tools/tests and other artifacts).
+   - Text files are canonicalized CRLF -> LF at the byte level (a Windows core.autocrlf=true
+     checkout must produce the same stamp as an LF checkout; deployment serves the repo's LF bytes).
+   - Binary files (NUL byte in the first 8000, git's heuristic) are hashed raw, byte for byte. */
+function isBinary(buf) { return buf.subarray(0, 8000).includes(0); }
+function stripCR(buf) {
+  const out = new Uint8Array(buf.length);
+  let n = 0;
+  for (let i = 0; i < buf.length; i++) if (!(buf[i] === 13 && i + 1 < buf.length && buf[i + 1] === 10)) out[n++] = buf[i];
+  return Buffer.from(out.subarray(0, n));
+}
+function canonicalize(bytes) { return isBinary(bytes) ? bytes : stripCR(bytes); }
+function rawEntry(rel) {
+  if (rel === './' || rel === '.') rel = 'index.html';
   const p = path.join(APP, rel);
-  const st = fs.statSync(p);
-  if (st.isDirectory()) return Buffer.from('dir:' + fs.readdirSync(p).sort().join(','));
+  if (fs.statSync(p).isDirectory()) return Buffer.from('dir:' + fs.readdirSync(p).sort().join(','));
   return fs.readFileSync(p);
 }
 
-/* Deterministic stamp over the content of every precached file. Pass a virtual read(rel)
-   instead of disk (used by tests). */
+/* Deterministic stamp over the canonical content of every precached file. Pass a virtual
+   read(rel) instead of disk (used by tests); its bytes are canonicalized the same way. */
 function computeStamp(files, read) {
-  const readFn = read || readEntry;
+  const readFn = read || rawEntry;
   const lines = files.slice().sort().map((rel) => {
-    const bytes = readFn(rel);
+    const bytes = canonicalize(readFn(rel));
     return rel + '\n' + crypto.createHash('sha256').update(bytes).digest('hex') + '\n';
   });
   return crypto.createHash('sha256').update(lines.join('')).digest('hex').slice(0, STAMP_LEN);
@@ -65,4 +77,4 @@ function main() {
 }
 
 if (require.main === module) process.exit(main());
-module.exports = { swFiles, readEntry, computeStamp, cachePrefix, stampSw, SW, APP, STAMP_LEN };
+module.exports = { swFiles, rawEntry, canonicalize, isBinary, stripCR, computeStamp, cachePrefix, stampSw, SW, APP, STAMP_LEN };

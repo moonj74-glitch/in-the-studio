@@ -70,7 +70,7 @@ async function fetchVia(env, url) {
 
 const swText = fs.readFileSync(stamp.SW, 'utf8');
 const files = stamp.swFiles(swText);
-const diskFs = {}; for (const f of files) diskFs[f] = stamp.readEntry(f);
+const diskFs = {}; for (const f of files) diskFs[f] = stamp.rawEntry(f);
 
 (async () => {
   check('sw.js does not precache itself (stamp stays acyclic)', () => assert(!files.includes('sw.js')));
@@ -88,6 +88,28 @@ const diskFs = {}; for (const f of files) diskFs[f] = stamp.readEntry(f);
     const s1 = stamp.computeStamp(files, (rel) => mutated[rel]);
     assert.notStrictEqual(s1, s0, 'changed asset must change the stamp');
     assert.strictEqual(stamp.computeStamp(files), s0, 'unchanged files must give the same stamp');
+  });
+
+  check("'./' app-shell alias hashes index.html bytes, and extra root files never affect the stamp", () => {
+    assert.deepStrictEqual(stamp.rawEntry('./'), fs.readFileSync(path.join(stamp.APP, 'index.html')));
+    const s0 = stamp.computeStamp(files);
+    const tmp = path.join(stamp.APP, '.stamp-test-extra-' + process.pid + '.tmp');
+    fs.writeFileSync(tmp, 'unrelated artifact');
+    try { assert.strictEqual(stamp.computeStamp(files), s0, 'an extra file in the app root (e.g. tools/tests/.git artifacts) must not change the stamp'); }
+    finally { fs.unlinkSync(tmp); }
+  });
+
+  check('CRLF checkout of text files produces the identical stamp (LF canonicalization); binaries stay raw', () => {
+    const crlf = {};
+    for (const f of files) {
+      const b = diskFs[f];
+      crlf[f] = stamp.isBinary(b) ? b : Buffer.from(b.toString('latin1').replace(/(?<!\r)\n/g, '\r\n'), 'latin1');
+    }
+    assert.strictEqual(stamp.computeStamp(files, (rel) => crlf[rel]), stamp.computeStamp(files), 'CRLF text must canonicalize to the LF stamp');
+    const binChanged = Object.assign({}, diskFs); binChanged['icon-192.png'] = Buffer.concat([diskFs['icon-192.png'], Buffer.from('\r\n')]);
+    assert.notStrictEqual(stamp.computeStamp(files, (rel) => binChanged[rel]), stamp.computeStamp(files), 'binary bytes are hashed raw, never line-ending canonicalized');
+    assert.deepStrictEqual(stamp.canonicalize(Buffer.from('a\r\nb\0c')), Buffer.from('a\r\nb\0c'), 'NUL-containing buffer keeps its CRLF');
+    assert.deepStrictEqual(stamp.canonicalize(Buffer.from('a\r\nb\n')), Buffer.from('a\nb\n'));
   });
 
   check('tools/stamp-sw.js --check exits 0 on the stamped file and is idempotent', () => {
