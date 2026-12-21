@@ -7,6 +7,7 @@ const os = require('os');
 const path = require('path');
 const BASE = process.env.ITS_URL || 'http://127.0.0.1:8714/index.html';
 const OUT = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'its-scene-'));
+fs.mkdirSync(OUT, { recursive: true }); // F6: an explicit OUT path must exist before screenshots
 let fails = 0;
 const log = (ok, msg) => { if (!ok) fails++; console.log((ok ? 'PASS ' : 'FAIL ') + msg); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

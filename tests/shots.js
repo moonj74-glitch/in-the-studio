@@ -1,5 +1,9 @@
 const { chromium, devices } = require('playwright');
-const OUT = process.argv[2];
+const fs = require('fs'), os = require('os'), path = require('path');
+// F6: never write into an "undefined" directory - default to a fresh temp dir and
+// make sure the output directory exists before the first screenshot.
+const OUT = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'its-shots-'));
+fs.mkdirSync(OUT, { recursive: true });
 const BASE = 'http://127.0.0.1:8714/index.html';
 (async () => {
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
