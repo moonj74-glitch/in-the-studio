@@ -79,22 +79,46 @@
   // Each mount is one visit. Saves belong to the visit and host that made them: a save still in flight
   // when the venue is remounted (on another host or profile) must not land in the new host, and its
   // result must not change the new visit's status or dedupe state.
+  // Host contract: host.id names the profile, host.epoch changes whenever that profile's whole record is
+  // replaced (restore, recover). A host without an id is matched only by being the same object.
   let visit = 0;
-  const inFlight = [];            // { host, hostId, visit, snapshot } not yet confirmed or refused
-  S.unsavedFromEarlierVisit = []; // saves from an earlier visit that storage refused; kept for recovery
-  const sameHost = (a, aId, b) => a === b || (aId != null && b && b.id != null && aId === b.id);
+  let saveSeq = 0;
+  let latest = null;              // the newest save the current visit is waiting on
+  let adopted = null;             // { entry, visit, signature }: an earlier visit's save this visit started from
+  const inFlight = [];            // { host, hostId, epoch, seq, visit, snapshot } not yet confirmed or refused
+  S.unsavedFromEarlierVisit = []; // the newest refused save per profile from an earlier visit; offered again
+  const orNull = (v) => (v == null ? null : v);
+  const sameRecord = (p, host) => p.epoch === orNull(host.epoch)
+    && (p.hostId != null && host.id != null ? p.hostId === host.id : p.hostId == null && host.id == null && p.host === host);
+  const samePlace = (p, q) => sameRecord(p, { id: q.hostId, epoch: q.epoch }) || (p.hostId == null && q.hostId == null && p.epoch === q.epoch && p.host === q.host);
+  const dropKept = (test) => { S.unsavedFromEarlierVisit = S.unsavedFromEarlierVisit.filter((k) => !test(k)); };
+  const newestOf = (list) => list.reduce((a, b) => (!a || b.seq > a.seq ? b : a), null);
+
+  // Progress from an earlier visit that storage refused, for a home screen that wants to show or retry it.
+  S.unsavedFor = (host) => newestOf(S.unsavedFromEarlierVisit.filter((k) => sameRecord(k, host)));
+  S.retryUnsaved = (host) => {
+    const kept = S.unsavedFor(host);
+    if (!kept) return Promise.resolve({ ok: true, nothing: true });
+    saving = saving.then(() => host.venue.save('studio', S.util.clone(kept.snapshot))).then((r) => {
+      if (r && r.ok) dropKept((k) => samePlace(k, kept) && k.seq <= kept.seq);
+      return r || { ok: false, reason: 'storage refused the write' };
+    }).catch((e) => ({ ok: false, reason: e.message }));
+    return saving;
+  };
 
   S.mount = (el, host) => {
     S.host = host;
+    S.readOnly = null; // belongs to one mounted save; a later mount decides again
     visit++;
+    latest = null; adopted = null;
     let loaded = host.venue.load('studio');
-    // Remount sequencing: if an earlier visit on this same host still has a newer save in flight,
-    // start from that pending snapshot so the new visit does not overwrite it with older stored data.
-    const pendingHere = inFlight.filter((p) => sameHost(p.host, p.hostId, host));
-    if (pendingHere.length) {
-      const newest = pendingHere[pendingHere.length - 1].snapshot;
-      if (!loaded || (newest.updatedAt || 0) > (loaded.updatedAt || 0)) loaded = S.util.clone(newest);
-    }
+    // Remount sequencing: if this same profile has a newer change that is still being saved, or that storage
+    // refused after the player left, start from it so the new visit does not overwrite it with older data.
+    // A stored save this build cannot read is never replaced.
+    const earlier = newestOf(inFlight.concat(S.unsavedFromEarlierVisit).filter((p) => sameRecord(p, host)));
+    const storedIsNewer = loaded ? Boolean(S.save.check(loaded).newer) : false;
+    const start = earlier && !storedIsNewer && (!loaded || (earlier.snapshot.updatedAt || 0) >= (loaded.updatedAt || 0)) ? earlier : null;
+    if (start) loaded = S.util.clone(start.snapshot);
     let slice = null;
     let note = '';
     if (loaded) {
@@ -105,8 +129,15 @@
     }
     S.firstVisit = !slice;
     S.slice = slice || S.save.empty();
-    lastConfirmedSave = slice ? JSON.stringify(S.slice) : null;
+    lastConfirmedSave = slice && !start ? JSON.stringify(S.slice) : null;
     pendingSave = null;
+    const waiting = start && inFlight.includes(start);
+    if (waiting) {
+      // Not saved yet: only this save's own result may mark it saved. If it is refused, the next flush writes it.
+      latest = start;
+      pendingSave = JSON.stringify(S.slice);
+      adopted = { entry: start, visit, signature: pendingSave };
+    }
     mounted = true;
     // Make sure the wardrobe holds every studio wearable this save owns (idempotent).
     S.save.owned(S.slice, 'wearable').forEach((id) => host.wardrobe.grant(id, S.REWARDS[id]));
@@ -130,7 +161,11 @@
     window.addEventListener('pagehide', onPageHide);
     if (note) setTimeout(() => ui.toast(note, 'warn'), 50);
     S.go('lobby');
-    if (S.firstVisit && !S.readOnly) S.persist();
+    if (waiting) setStatus('saving');
+    else if (start) {
+      setTimeout(() => ui.toast('Your last studio change had not been saved. It is back on screen and is being saved now.', 'warn'), 50);
+      S.persist();
+    } else if (S.firstVisit && !S.readOnly) S.persist();
   };
   S.unmount = () => {
     flushDirty();
@@ -146,41 +181,65 @@
   let saving = Promise.resolve();
   S.persist = () => {
     if (S.readOnly) { setStatus('error', 'Read-only: newer studio save'); return Promise.resolve({ ok: false }); }
-    // Bind this save to the host and visit it was made on; S.host may change before the chain reaches it.
+    // Bind this save to the host, profile and visit it was made on. S.host may change, and the host object
+    // may be re-pointed at a restored record, before the chain reaches it; so keep the save function too.
     const host = S.host;
+    const venue = host.venue;
+    const write = venue.save;
     const myVisit = visit;
     S.slice.updatedAt = Date.now();
     // Every studio wearable the save owns is in the city wardrobe (grant is idempotent).
     S.save.owned(S.slice, 'wearable').forEach((id) => host.wardrobe.grant(id, S.REWARDS[id]));
     const snapshot = S.util.clone(S.slice);
     const signature = JSON.stringify(snapshot);
-    const entry = { host, hostId: host.id, visit: myVisit, snapshot };
+    const entry = { host, hostId: orNull(host.id), epoch: orNull(host.epoch), seq: ++saveSeq, visit: myVisit, snapshot };
     inFlight.push(entry);
-    const settle = () => { const i = inFlight.indexOf(entry); if (i >= 0) inFlight.splice(i, 1); };
-    const current = () => myVisit === visit && mounted;
+    latest = entry;
     pendingSave = signature;
     setStatus('saving');
-    const failed = (reason) => {
-      if (current()) {
-        if (pendingSave === signature) pendingSave = null;
-        setStatus('error', reason);
-        ui.toast('Not saved: ' + reason + '. Your progress is still here in this tab.', 'warn');
-      } else {
-        // An earlier visit's save was refused after the venue moved on: keep it, do not drop it silently.
-        S.unsavedFromEarlierVisit.push({ host, snapshot, reason, at: Date.now() });
-        if (mounted) ui.toast('A save from your earlier studio visit did not reach storage (' + reason + '). It is kept in this tab.', 'warn');
-      }
+    // The signature this result may confirm on screen, or null if it belongs to a visit that has ended.
+    const mine = () => {
+      if (!mounted) return null;
+      if (myVisit === visit) return signature;
+      return adopted && adopted.entry === entry && adopted.visit === visit ? adopted.signature : null;
     };
-    saving = saving.then(() => host.venue.save('studio', snapshot)).then((r) => {
+    const settle = () => { const i = inFlight.indexOf(entry); if (i >= 0) inFlight.splice(i, 1); };
+    const confirmed = () => {
+      dropKept((k) => samePlace(k, entry) && k.seq < entry.seq); // this save already contains them
+      const sig = mine();
+      if (sig === null) return;
+      lastConfirmedSave = sig;
+      if (pendingSave === sig) pendingSave = null;
+      if (latest === entry) setStatus('saved');
+    };
+    const failed = (r) => {
+      const reason = (r && r.reason) || 'storage refused the write';
+      const sig = mine();
+      if (sig !== null) {
+        if (pendingSave === sig) pendingSave = null;
+        if (latest !== entry) return; // a newer save that contains this change is still on its way
+        setStatus('error', reason);
+        ui.toast(myVisit === visit ? 'Not saved: ' + reason + '. Your progress is still here in this tab.'
+          : 'Your last studio change was not saved: ' + reason + '. It is still on this screen and will be tried again when you change something or leave.', 'warn');
+        return;
+      }
+      if (r && r.superseded) {
+        // The whole record was replaced after this change was made (a restored backup). Never write over it.
+        if (mounted) ui.toast('An older studio change was not saved: ' + reason + '.', 'warn');
+        return;
+      }
+      // An earlier visit's save was refused after the player left: keep the newest one and offer it again.
+      if (S.unsavedFromEarlierVisit.some((k) => samePlace(k, entry) && k.seq > entry.seq)) return;
+      dropKept((k) => samePlace(k, entry));
+      S.unsavedFromEarlierVisit.push(Object.assign({}, entry, { reason, at: Date.now() }));
+      if (mounted) ui.toast('A save from your earlier studio visit did not reach storage (' + reason + '). It is kept in this tab.', 'warn');
+      S.bus.emit('unsaved', { host, reason });
+    };
+    saving = saving.then(() => write.call(venue, 'studio', snapshot)).then((r) => {
       settle();
-      if (r && r.ok) {
-        if (current()) {
-          if (pendingSave === signature) pendingSave = null;
-          lastConfirmedSave = signature; setStatus('saved');
-        }
-      } else failed((r && r.reason) || 'storage refused the write');
+      if (r && r.ok) confirmed(); else failed(r);
       return r;
-    }).catch((e) => { settle(); failed(e.message); return { ok: false, reason: e.message }; });
+    }).catch((e) => { settle(); failed({ reason: e.message }); return { ok: false, reason: e.message }; });
     return saving;
   };
   function setStatus(kind, msg) {

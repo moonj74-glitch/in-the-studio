@@ -25,6 +25,7 @@
 
   let env = null;         // the envelope this tab loaded / last wrote
   let stale = false;
+  let epoch = 1;          // goes up when the whole save is replaced (restore, recover), so older studio saves cannot land on it
 
   // ---------------------------------------------------------------------------
   // Storage with stale-tab protection and read-back confirmation
@@ -163,7 +164,9 @@
 
   function host() {
     const d = env.data;
+    const madeAt = epoch;
     return {
+      epoch: madeAt,
       id: H.profile, // lets the venue tell a remount on the same profile from a different one
       character: () => d.character,
       renderFigure: (look, wear) => H.figure(look, wear),
@@ -198,6 +201,7 @@
       venue: {
         load: (id) => (d.venues && d.venues[id] ? clone(d.venues[id]) : null),
         save: (id, slice) => {
+          if (madeAt !== epoch) return Promise.resolve({ ok: false, superseded: true, reason: 'a different save was restored after it was made' });
           // Merge into this tab's current data, not the copy this host object was made from:
           // a save bound to an earlier visit's host must not roll back later progress.
           const next = clone(env.data);
@@ -266,7 +270,7 @@
   function showCreate() {
     if (RC.studio.unmount) RC.studio.unmount();
     const el = clear(app());
-    el.appendChild(h('section.h-home',
+    el.appendChild(h('main.h-home',
       h('header.h-hero', h('p.h-logo', h('span', 'IN THE'), h('span', 'STUDIO')), h('p.h-tag', 'Become a recording engineer. Patch the cables, place the mics, shape the sound, and make the record.')),
       h('section.h-card', h('h1', 'Make your engineer'),
         h('p', 'Pick a name and a look. You can change them any time from the home screen.'),
@@ -281,7 +285,7 @@
   function showEditCharacter() {
     const el = clear(app());
     const d = env.data;
-    el.appendChild(h('section.h-home', h('section.h-card', h('h1', 'Edit your engineer'),
+    el.appendChild(h('main.h-home', h('section.h-card', h('h1', 'Edit your engineer'),
       characterForm({ name: d.character.name, look: d.character.look, wear: wornIds(d) }, (nm, look) => {
         const next = clone(d); next.character = { name: nm, look };
         const r = H.write(next);
@@ -325,13 +329,14 @@
       if (!r.ok) { toast('Not saved: ' + r.reason, 'warn'); return; }
       applyPrefs(); toast('Saved.');
     };
-    el.appendChild(h('section.h-home',
+    el.appendChild(h('main.h-home',
       h('header.h-hero', h('p.h-logo', h('span', 'IN THE'), h('span', 'STUDIO')), h('p.h-tag', 'Become a recording engineer. Patch the cables, place the mics, shape the sound, and make the record.')),
       h('div.h-row.h-who', svg(`<svg viewBox="0 0 100 160" width="90" height="144" role="img" aria-label="${S.esc(d.character.name)}">${H.figure(d.character.look, worn)}</svg>`),
         h('div.h-whotext', h('p.h-eyebrow', chk && chk.ok ? S.save.rank(chk.slice).title : 'Trainee'), h('h1', d.character.name),
           h('p.small', 'Wearing: ' + (worn.length ? worn.map((w) => S.REWARDS[w].name).join(', ') : 'your own outfit') + '. Songs: ' + d.songs.length + '.'),
           sum ? h('ul.h-stats', h('li', h('b', sum.activitiesDone + '/12'), ' activities'), h('li', h('b', sum.hatched + '/5'), ' creatures'), h('li', h('b', String(sum.wearables + sum.decor)), ' rewards'), h('li', h('b', String(sum.sessions)), ' saved mixes')) : h('p.small', 'Your first session is waiting.'),
           h('button.btn.small', { id: 'h-edit-char', onclick: showEditCharacter }, '✎ Edit name and look'))),
+      h('div', { id: 'h-unsaved' }),
       h('button.h-place.studio', { id: 'h-go-studio', onclick: () => enterStudio(place && place.where === 'studio' ? place : null) },
         h('b', '🎧 ' + (sum && sum.jobsDone ? 'Back to the studio' : 'Enter the studio')),
         h('small', sum ? (sum.jobsDone ? sum.activitiesDone + ' of 12 activities done · ' + sum.hatched + ' of 5 Sound Eggs hatched' : 'Benny has your first job ready at the Patch Wall') : 'Benny has your first job ready at the Patch Wall')),
@@ -357,7 +362,24 @@
           h('button.btn.small', { id: 'h-sim-full', onclick: () => { test.failWrites = 3; toast('Next 3 writes will fail as if storage is full.'); } }, 'Simulate full storage'),
           h('button.btn.small', { id: 'h-sim-corrupt', onclick: () => { test.corruptNextWrite = true; toast('The next save write will be cut short.'); } }, 'Simulate a failed write'))),
       h('footer.h-foot', 'In the Studio ' + S.VERSION + ' · runs entirely in this browser · no microphone, uploads or accounts')));
+    showUnsaved();
   }
+  // A studio change that storage refused after the player left: say so here, where they can act on it.
+  function showUnsaved() {
+    const box = document.getElementById('h-unsaved');
+    if (!box) return;
+    clear(box);
+    const kept = env && S.unsavedFor(host());
+    if (!kept) return;
+    box.appendChild(h('div.h-card.h-notsaved', { role: 'alert' },
+      h('p', h('b', 'Your last studio change is not saved yet. '), 'Reason: ' + kept.reason + '. It is still safe in this tab. Do not close the tab until it is saved.'),
+      h('button.btn.primary', { id: 'h-retry-save', type: 'button', onclick: () => {
+        S.retryUnsaved(host()).then((r) => {
+          if (r.ok) { showMap(); toast('Saved. Nothing was lost.', 'ok'); } else { showUnsaved(); toast('Still not saved: ' + r.reason, 'warn'); }
+        });
+      } }, 'Try saving again')));
+  }
+  S.bus.on('unsaved', showUnsaved);
   function applyPrefs() {
     const on = Boolean(env && env.data.prefs && env.data.prefs.reducedMotion);
     document.documentElement.classList.toggle('reduce-motion', on);
@@ -458,6 +480,7 @@
     closeDialog();
     const res = H.write(clone(data), { keepPrev: true, kind: 'restore' });
     if (!res.ok) { dialog('Restore did not complete', h('p', { id: 'h-restore-error' }, 'Nothing was replaced: ' + res.reason + '.'), [h('button.btn.primary', { onclick: closeDialog }, 'OK')]); return; }
+    epoch++;
     env = parseEnv(readRaw(KEY));
     showMap();
     toast('Restore complete — storage confirmed the write (revision ' + env.rev + ').', 'ok');
@@ -467,7 +490,7 @@
     if (!prev) { toast('No previous save to recover.'); return; }
     const curRaw = readRaw(KEY);
     const res = H.write(prev.data, { keepPrev: false, kind: 'recover' });
-    if (res.ok) { try { ls().setItem(PREV, curRaw); } catch (e) { /* the recovered save is in place either way */ } showMap(); toast('Recovered the save from before the restore. (The restored one is now the recoverable copy.)'); }
+    if (res.ok) { epoch++; try { ls().setItem(PREV, curRaw); } catch (e) { /* the recovered save is in place either way */ } showMap(); toast('Recovered the save from before the restore. (The restored one is now the recoverable copy.)'); }
     else toast('Could not recover: ' + res.reason, 'warn');
   }
 

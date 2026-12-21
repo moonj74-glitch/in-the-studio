@@ -48,8 +48,9 @@ function startServer() {
       if (i >= attempts.length) { reject(new Error('no python found')); return; }
       const a = attempts[i];
       const child = spawn(a.cmd, a.args, { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
-      child.on('error', () => tryNext(i + 1));
-      setTimeout(() => resolve(child), 400);
+      // A command that is not installed must not be returned as the server (its replacement would never be stopped).
+      const started = setTimeout(() => resolve(child), 400);
+      child.on('error', () => { clearTimeout(started); tryNext(i + 1); });
     };
     tryNext(0);
   });
