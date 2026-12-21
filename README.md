@@ -133,7 +133,7 @@ node tests/console8.js
 node tests/effects-rack.js
 ```
 
-`stale-tab.js` and `remount-recovery.js` start their own servers. `phase.js`, `console8.js` and `effects-rack.js` start theirs on ports 8715/8716/8717; the others use `ITS_URL` or `http://127.0.0.1:8714/index.html`. `effects-rack.js` verifies the section-E cores register in the rack and audibly process a looped imported sine (drive: −12.0 → −0.6 dB, bypass restores −12.0 dB exactly).
+`identity.js` needs no browser: it checks that the version shown and the offline cache name agree, and that every file the page loads is kept offline. `stale-tab.js` and `remount-recovery.js` start their own servers. `phase.js`, `console8.js` and `effects-rack.js` start theirs on ports 8715/8716/8717; the others use `ITS_URL` or `http://127.0.0.1:8714/index.html`. `effects-rack.js` verifies the section-E cores register in the rack and audibly process a looped imported sine (drive: −12.0 → −0.6 dB, bypass restores −12.0 dB exactly).
 
 Known pre-existing failures on branch `vibe/20261216-touchend-pagehide` (verified present on the stashed base before section F, so NOT caused by 0.10.0-draft): `scene.js` "Browser restart: save byte-identical" and `playthrough.js` "Close and reopen the browser: save identical". The pagehide save flush (commit `3adf269`) bumps `rev`/`savedAt`/`updatedAt` when the browser closes; save content is intact, only revision/timestamps change. Parked for a separate fix (dirty-check before persist, or test tolerance).
 
