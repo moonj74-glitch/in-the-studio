@@ -45,15 +45,15 @@ async function pollSettled(page, pred, arg, timeoutMs, label) {
     await new Promise((r) => setTimeout(r, 250));
   }
 }
-const swSettled = `async ({ old, next }) => {
+const swIdle = async () => {
+  const r = await navigator.serviceWorker.getRegistration();
+  return !!r && !r.installing && !r.waiting && !!r.active && !!navigator.serviceWorker.controller;
+};
+const swSettled = async ({ old, next }) => {
   const keys = await caches.keys();
   const r = await navigator.serviceWorker.getRegistration();
   return keys.includes(next) && !keys.includes(old) && !!r && !!r.active && r.active.state === 'activated' && !r.installing && !r.waiting && !!navigator.serviceWorker.controller;
-}`;
-const swIdle = `async () => {
-  const r = await navigator.serviceWorker.getRegistration();
-  return !!r && !r.installing && !r.waiting && !!r.active && !!navigator.serviceWorker.controller;
-}`;
+};
 
 (async () => {
   assert.notEqual(NEW_CACHE, OLD_CACHE, 'old and new candidates must use different cache names (stamp changed)');
@@ -65,12 +65,13 @@ const swIdle = `async () => {
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-    const booted = () => window.RC && RC.harness && RC.studio && RC.S && RC.S.VERSION && !!document.querySelector('#h-go-studio');
-    const servedMarker = () => page.evaluate(async (f, m) => (await (await fetch(f, { cache: 'no-store' })).text()).includes(m), MARKER_FILE, MARKER);
+    const booted = () => window.RC && RC.harness && RC.studio && RC.studio.VERSION && !!document.querySelector('#h-go-studio');
+    const servedMarker = () => page.evaluate(async ({ file, marker }) => (await (await fetch(file, { cache: 'no-store' })).text()).includes(marker), { file: MARKER_FILE, marker: MARKER });
 
     // Phase 1: old candidate served; install its SW; create a real synthetic profile via the UI.
     await page.goto(origin + '/index.html?profile=' + PROF);
     await page.waitForFunction(() => window.RC && RC.harness && !!document.querySelector('#h-name'), null, { timeout: 20000 });
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
     await pollSettled(page, swIdle, null, 20000, 'initial SW control');
     await page.fill('#h-name', PROF);
     await page.click('#h-create');
@@ -104,9 +105,10 @@ const swIdle = `async () => {
     failPath = 'studio/16-console8.js'; failCount = 0;
     const controllerBefore = await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL || null);
     await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update()));
+    const failEnd = Date.now() + 20000;
+    while (failCount === 0) { if (Date.now() > failEnd) throw new Error('server never saw the failed precache request'); await new Promise((r) => setTimeout(r, 200)); }
     await pollSettled(page, swIdle, null, 20000, 'broken install to settle as redundant');
     await page.waitForTimeout(1000);
-    assert.ok(failCount > 0, 'server must have actually returned 500 for the precache (install genuinely failed)');
     const ks = await page.evaluate(() => caches.keys());
     assert.ok(ks.includes(NEW_CACHE), 'prior stamped cache remains: ' + ks.join(','));
     const controllerAfter = await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL || null);
