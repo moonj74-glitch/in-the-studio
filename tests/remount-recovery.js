@@ -41,7 +41,7 @@ const check = (name, fn) => { total++; try { fn(); console.log('PASS', name); } 
       const make = (id, v, delay, refuse) => {
         const slice = S.save.empty(); slice.settings.listenVolume = v;
         const store = { slice, writes: [], refuse: refuse || 0, delay };
-        const host = Object.assign({}, window.__real, { id, epoch: 1, venue: {
+        const host = Object.assign({}, window.__real, { id, generation: 1, venue: {
           load: () => JSON.parse(JSON.stringify(store.slice)),
           save: (k, s) => new Promise((r) => setTimeout(() => {
             if (store.refuse > 0) { store.refuse--; r({ ok: false, reason: 'synthetic refusal' }); return; }

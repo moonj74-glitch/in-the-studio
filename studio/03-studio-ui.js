@@ -79,18 +79,18 @@
   // Each mount is one visit. Saves belong to the visit and host that made them: a save still in flight
   // when the venue is remounted (on another host or profile) must not land in the new host, and its
   // result must not change the new visit's status or dedupe state.
-  // Host contract: host.id names the profile, host.epoch changes whenever that profile's whole record is
+  // Host contract: host.id names the profile, host.generation changes whenever that profile's whole record is
   // replaced (restore, recover). A host without an id is matched only by being the same object.
   let visit = 0;
   let saveSeq = 0;
   let latest = null;              // the newest save the current visit is waiting on
   let adopted = null;             // { entry, visit, signature }: an earlier visit's save this visit started from
-  const inFlight = [];            // { host, hostId, epoch, seq, visit, snapshot } not yet confirmed or refused
+  const inFlight = [];            // { host, hostId, generation, seq, visit, snapshot } not yet confirmed or refused
   S.unsavedFromEarlierVisit = []; // the newest refused save per profile from an earlier visit; offered again
   const orNull = (v) => (v == null ? null : v);
-  const sameRecord = (p, host) => p.epoch === orNull(host.epoch)
+  const sameRecord = (p, host) => p.generation === orNull(host.generation)
     && (p.hostId != null && host.id != null ? p.hostId === host.id : p.hostId == null && host.id == null && p.host === host);
-  const samePlace = (p, q) => sameRecord(p, { id: q.hostId, epoch: q.epoch }) || (p.hostId == null && q.hostId == null && p.epoch === q.epoch && p.host === q.host);
+  const samePlace = (p, q) => sameRecord(p, { id: q.hostId, generation: q.generation }) || (p.hostId == null && q.hostId == null && p.generation === q.generation && p.host === q.host);
   const dropKept = (test) => { S.unsavedFromEarlierVisit = S.unsavedFromEarlierVisit.filter((k) => !test(k)); };
   const newestOf = (list) => list.reduce((a, b) => (!a || b.seq > a.seq ? b : a), null);
 
@@ -107,6 +107,7 @@
   };
 
   S.mount = (el, host) => {
+    if (mounted) S.unmount(); // a second mount ends the first visit properly, saving it to its own host
     S.host = host;
     S.readOnly = null; // belongs to one mounted save; a later mount decides again
     visit++;
@@ -187,12 +188,12 @@
     const venue = host.venue;
     const write = venue.save;
     const myVisit = visit;
-    S.slice.updatedAt = Date.now();
+    S.slice.updatedAt = Math.max(Date.now(), (S.slice.updatedAt || 0) + 1); // always newer, even if the clock steps back
     // Every studio wearable the save owns is in the city wardrobe (grant is idempotent).
     S.save.owned(S.slice, 'wearable').forEach((id) => host.wardrobe.grant(id, S.REWARDS[id]));
     const snapshot = S.util.clone(S.slice);
     const signature = JSON.stringify(snapshot);
-    const entry = { host, hostId: orNull(host.id), epoch: orNull(host.epoch), seq: ++saveSeq, visit: myVisit, snapshot };
+    const entry = { host, hostId: orNull(host.id), generation: orNull(host.generation), seq: ++saveSeq, visit: myVisit, snapshot };
     inFlight.push(entry);
     latest = entry;
     pendingSave = signature;
@@ -210,7 +211,9 @@
       if (sig === null) return;
       lastConfirmedSave = sig;
       if (pendingSave === sig) pendingSave = null;
-      if (latest === entry) setStatus('saved');
+      if (latest !== entry) return;
+      if (JSON.stringify(S.slice) === sig) setStatus('saved');
+      else flushDirty(); // changed again while saving: save that too before saying "Saved"
     };
     const failed = (r) => {
       const reason = (r && r.reason) || 'storage refused the write';
@@ -235,7 +238,13 @@
       if (mounted) ui.toast('A save from your earlier studio visit did not reach storage (' + reason + '). It is kept in this tab.', 'warn');
       S.bus.emit('unsaved', { host, reason });
     };
-    saving = saving.then(() => write.call(venue, 'studio', snapshot)).then((r) => {
+    saving = saving.then(() => {
+      // The host object was re-pointed at another profile but still offers the same save function: that function
+      // may now write to the other profile, so do not use it. The change stays kept for its own profile.
+      const moved = orNull(host.id) !== entry.hostId || orNull(host.generation) !== entry.generation;
+      if (moved && host.venue === venue && venue.save === write) return { ok: false, reason: 'the studio was switched to another save first' };
+      return write.call(venue, 'studio', S.util.clone(snapshot));
+    }).then((r) => {
       settle();
       if (r && r.ok) confirmed(); else failed(r);
       return r;

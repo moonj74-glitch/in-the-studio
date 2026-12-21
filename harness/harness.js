@@ -25,7 +25,7 @@
 
   let env = null;         // the envelope this tab loaded / last wrote
   let stale = false;
-  let epoch = 1;          // goes up when the whole save is replaced (restore, recover), so older studio saves cannot land on it
+  let generation = 1;          // goes up when the whole save is replaced (restore, recover), so older studio saves cannot land on it
 
   // ---------------------------------------------------------------------------
   // Storage with stale-tab protection and read-back confirmation
@@ -164,9 +164,9 @@
 
   function host() {
     const d = env.data;
-    const madeAt = epoch;
+    const madeAt = generation;
     return {
-      epoch: madeAt,
+      generation: madeAt,
       id: H.profile, // lets the venue tell a remount on the same profile from a different one
       character: () => d.character,
       renderFigure: (look, wear) => H.figure(look, wear),
@@ -201,7 +201,7 @@
       venue: {
         load: (id) => (d.venues && d.venues[id] ? clone(d.venues[id]) : null),
         save: (id, slice) => {
-          if (madeAt !== epoch) return Promise.resolve({ ok: false, superseded: true, reason: 'a different save was restored after it was made' });
+          if (madeAt !== generation) return Promise.resolve({ ok: false, superseded: true, reason: 'a different save was restored after it was made' });
           // Merge into this tab's current data, not the copy this host object was made from:
           // a save bound to an earlier visit's host must not roll back later progress.
           const next = clone(env.data);
@@ -480,7 +480,7 @@
     closeDialog();
     const res = H.write(clone(data), { keepPrev: true, kind: 'restore' });
     if (!res.ok) { dialog('Restore did not complete', h('p', { id: 'h-restore-error' }, 'Nothing was replaced: ' + res.reason + '.'), [h('button.btn.primary', { onclick: closeDialog }, 'OK')]); return; }
-    epoch++;
+    generation++;
     env = parseEnv(readRaw(KEY));
     showMap();
     toast('Restore complete — storage confirmed the write (revision ' + env.rev + ').', 'ok');
@@ -490,7 +490,7 @@
     if (!prev) { toast('No previous save to recover.'); return; }
     const curRaw = readRaw(KEY);
     const res = H.write(prev.data, { keepPrev: false, kind: 'recover' });
-    if (res.ok) { epoch++; try { ls().setItem(PREV, curRaw); } catch (e) { /* the recovered save is in place either way */ } showMap(); toast('Recovered the save from before the restore. (The restored one is now the recoverable copy.)'); }
+    if (res.ok) { generation++; try { ls().setItem(PREV, curRaw); } catch (e) { /* the recovered save is in place either way */ } showMap(); toast('Recovered the save from before the restore. (The restored one is now the recoverable copy.)'); }
     else toast('Could not recover: ' + res.reason, 'warn');
   }
 
