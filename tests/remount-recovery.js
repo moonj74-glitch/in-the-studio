@@ -35,6 +35,10 @@ const check = (name, fn) => { total++; try { fn(); console.log('PASS', name); } 
     const out = await page.evaluate(async () => {
       const S = RC.studio; const el = document.createElement('div'); document.body.appendChild(el);
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      // Wait for the thing itself, not for a guess at how long it takes. A slow computer gets more time; a result that
+      // never comes still ends after five seconds and fails its check.
+      const until = async (done) => { const end = performance.now() + 5000; while (!done() && performance.now() < end) await wait(10); };
+      const left = () => S.unsavedFromEarlierVisit.length;
       const status = () => { const n = el.querySelector('#its-save-status') || el.querySelector('[data-kind]'); return n ? n.dataset.kind : null; };
       const vol = (st) => st.slice.settings.listenVolume;
       // refuse: how many saves to refuse; delay: how long storage takes.
@@ -55,33 +59,33 @@ const check = (name, fn) => { total++; try { fn(); console.log('PASS', name); } 
       const D = make('D', 0.2, 60, 1);
       S.mount(el, D.host); set(0.44); S.unmount(); S.mount(el, D.again());
       o.d = { shown: S.slice.settings.listenVolume, whileWaiting: status() };
-      await wait(150); o.d.afterRefusal = status(); o.d.stored = vol(D.store);
-      S.unmount(); await wait(150); o.d.afterLeaving = vol(D.store); o.d.kept = S.unsavedFromEarlierVisit.length;
+      await until(() => status() === 'error'); o.d.afterRefusal = status(); o.d.stored = vol(D.store);
+      S.unmount(); await until(() => vol(D.store) === 0.44 && !left()); o.d.afterLeaving = vol(D.store); o.d.kept = S.unsavedFromEarlierVisit.length;
       // 2. Refused after the player had left; the visit after that must offer it and save it.
       const E = make('E', 0.2, 40, 1);
-      S.mount(el, E.host); set(0.55); S.unmount(); await wait(120);
+      S.mount(el, E.host); set(0.55); S.unmount(); await until(() => left() === 1);
       o.e = { storedAfterRefusal: vol(E.store), kept: S.unsavedFromEarlierVisit.length };
       const other = make('Other', 0.9, 5);
       S.mount(el, other.host); await wait(40); o.e.otherShows = S.slice.settings.listenVolume; o.e.otherWrites = other.store.writes; S.unmount();
-      S.mount(el, E.again()); o.e.shown = S.slice.settings.listenVolume; await wait(120);
+      S.mount(el, E.again()); o.e.shown = S.slice.settings.listenVolume; await until(() => vol(E.store) === 0.55 && status() === 'saved' && !left());
       o.e.stored = vol(E.store); o.e.status = status(); o.e.keptAfter = S.unsavedFromEarlierVisit.length; S.unmount();
       // 3. Refused twice, then accepted: still nothing lost.
       const F = make('F', 0.2, 20, 3);
-      S.mount(el, F.host); set(0.61); S.unmount(); await wait(60);
-      S.mount(el, F.again()); await wait(60); o.f = { status: status(), shown: S.slice.settings.listenVolume }; S.unmount(); await wait(60);
-      S.mount(el, F.again()); await wait(80); o.f.stored = vol(F.store); o.f.statusEnd = status(); S.unmount();
+      S.mount(el, F.host); set(0.61); S.unmount(); await until(() => left() === 1);
+      S.mount(el, F.again()); await until(() => status() === 'error'); o.f = { status: status(), shown: S.slice.settings.listenVolume }; S.unmount(); await wait(60); await until(() => left() === 1);
+      S.mount(el, F.again()); await until(() => vol(F.store) === 0.61 && status() === 'saved'); o.f.stored = vol(F.store); o.f.statusEnd = status(); S.unmount();
       // 4. Newer work saved by a later visit is never replaced by an older refused save.
       const G = make('G', 0.2, 20, 1);
-      S.mount(el, G.host); set(0.33); set(0.77); await wait(120);
+      S.mount(el, G.host); set(0.33); set(0.77); await until(() => vol(G.store) === 0.77 && status() === 'saved' && !left());
       o.g = { stored: vol(G.store), kept: S.unsavedFromEarlierVisit.length, status: status() }; S.unmount();
       // 5. "Saved" is not shown while a newer change is still waiting.
       const H1 = make('H', 0.2, 60, 0);
-      S.mount(el, H1.host); set(0.3); set(0.8); await wait(90); o.h = { mid: status() }; await wait(120); o.h.end = status(); o.h.stored = vol(H1.store); S.unmount();
+      S.mount(el, H1.host); set(0.3); set(0.8); await until(() => vol(H1.store) === 0.3); o.h = { mid: status() }; await until(() => vol(H1.store) === 0.8 && status() === 'saved'); o.h.end = status(); o.h.stored = vol(H1.store); S.unmount();
       // 6. The host object is re-pointed at another profile before the queued save runs.
       const J = make('J', 0.2, 40, 0); const K = make('K', 0.95, 5, 0); const shared = J.host;
       S.mount(el, shared); set(0.31); set(0.71); S.unmount();
       shared.id = 'K'; shared.venue.load = K.host.venue.load; shared.venue.save = K.host.venue.save;
-      S.mount(el, shared); o.j = { shown: S.slice.settings.listenVolume }; await wait(160);
+      S.mount(el, shared); o.j = { shown: S.slice.settings.listenVolume }; await until(() => vol(J.store) === 0.71); await wait(60);
       o.j.jStored = vol(J.store); o.j.kStored = vol(K.store); o.j.kWrites = K.store.writes; S.unmount();
       // 7. Read-only for a newer-format save does not leak into the next profile, and pending work never replaces that save.
       const L = make('L', 0.2, 5, 0); L.store.slice.v = 99; const M = make('M', 0.4, 5, 0);
