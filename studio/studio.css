@@ -26,12 +26,14 @@
 .its h3 { font-size: 1.05rem; margin-top: 0.8em; }
 .its p { margin: 0 0 0.7em; }
 .its button, .its input, .its select { font: inherit; color: inherit; }
-.its :focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
+/* Focus ring in the ink colour so it shows on the paper background in both themes (the amber ring was too faint). */
+.its :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.its svg :focus-visible { outline-color: #FFD166; } /* hot spots inside the dark scene art keep the bright ring */
 .its .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .its .small { font-size: 0.88rem; }
 .its .its-muted { color: var(--ink-2); }
 .its .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
-.its .its-eyebrow { font-family: var(--mono); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--ink-2); margin: 0 0 4px; }
+.its .its-eyebrow { font-family: var(--mono); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--ink-2); margin: 0 0 4px; }
 .its [hidden] { display: none !important; }
 .its .its-assist-only { display: none; }
 .its.assist .its-assist-only { display: block; }
@@ -76,7 +78,7 @@
 
 /* Toasts + dialogs */
 .its-toasts { position: fixed; left: 50%; transform: translateX(-50%); bottom: 16px; z-index: 70; display: flex; flex-direction: column; gap: 8px; align-items: center; width: min(92vw, 520px); pointer-events: none; }
-.its-toast { background: var(--ink); color: var(--card); border-radius: 8px; padding: 10px 16px; font-weight: 700; box-shadow: 3px 3px 0 var(--sun); transition: opacity 0.4s; text-align: center; }
+.its-toast { background: var(--ink); color: var(--card); border-radius: 8px; padding: 10px 16px; font-weight: 700; box-shadow: 3px 3px 0 var(--sun); transition: opacity 0.4s; text-align: center; pointer-events: auto; cursor: pointer; }
 .its-toast.warn { background: var(--pink); color: #fff; }
 .its-toast.out { opacity: 0; }
 .its-shade { position: fixed; inset: 0; z-index: 60; background: rgba(18, 17, 41, 0.6); display: flex; align-items: center; justify-content: center; padding: 16px; }
@@ -92,7 +94,7 @@
 .its-say.talkback .its-portrait { background: var(--tint-pink); }
 .its-bubble { background: var(--card); border: 2px solid var(--ink); border-radius: 8px; padding: 10px 14px; flex: 1; min-width: 0; }
 .its-bubble p:last-child { margin-bottom: 0; }
-.its-who { font-family: var(--mono); font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-2); }
+.its-who { font-family: var(--mono); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-2); }
 .its-tb { background: var(--rec); color: #fff; padding: 1px 6px; border-radius: 3px; font-weight: 700; }
 
 /* Controls */
@@ -118,7 +120,7 @@
 .its-meter-bar i { display: block; height: 100%; width: 0; background: var(--mint); }
 .its-meter.hot .its-meter-bar i { background: var(--sun); }
 .its-meter.gr .its-meter-bar i { background: var(--pink); }
-.its-meter-val { font-family: var(--mono); font-size: 0.78rem; text-align: right; }
+.its-meter-val { font-family: var(--mono); font-size: 0.8rem; text-align: right; }
 .its-wave { width: 100%; height: auto; max-height: 70px; background: var(--soft); border: 2px solid var(--ink); border-radius: 4px; display: block; }
 
 /* Scenes */
@@ -150,8 +152,8 @@
 .its-card.done { background: var(--tint-mint); }
 .its-card h3 { margin: 4px 0 0; }
 .its-card-top { display: flex; justify-content: space-between; align-items: center; }
-.its-chip { font-family: var(--mono); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; border: 2px solid var(--ink); border-radius: 3px; padding: 1px 6px; background: var(--tint-blue); }
-.its-new { font-family: var(--mono); font-size: 0.72rem; color: var(--pink); font-weight: 700; }
+.its-chip { font-family: var(--mono); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; border: 2px solid var(--ink); border-radius: 3px; padding: 1px 6px; background: var(--tint-blue); }
+.its-new { font-family: var(--mono); font-size: 0.8rem; color: var(--pink); font-weight: 700; }
 .its-done { font-family: var(--mono); font-size: 0.8rem; color: var(--mint); font-weight: 700; }
 .its-card-req { font-size: 0.9rem; font-style: italic; flex: 1; }
 .its-card .btn { align-self: flex-start; }
@@ -640,7 +642,7 @@ svg .fig-eyes { transform-box: fill-box; transform-origin: center; animation: it
 .its-rv .rv-mat { cursor: pointer; } .its-rv .rv-mat rect { fill: #2E2A55; stroke: #8E8BC4; stroke-width: 2; }
 .its-rv .rv-mat text { font-family: var(--display); font-size: 12px; fill: #E4E2F7; pointer-events: none; }
 .its-rv .rv-mat.on rect { fill: #3AD4A9; stroke: #fff; } .its-rv .rv-mat.on text { fill: #121129; }
-.its-rv:focus-visible { outline: 3px solid #FFD166; outline-offset: 2px; }
+.its-rv:focus-visible { outline: 4px solid #FFD166; outline-offset: -4px; } /* inset: the stage frame clips anything outside */
 .its-rv.dragging { cursor: grabbing; }
 .reduce-motion .its-rv *, .reduce-motion .its-rv { animation: none !important; transition: none !important; }
 /* Echo Courier: the canyon and the song road */
@@ -655,7 +657,7 @@ svg .fig-eyes { transform-box: fill-box; transform-origin: center; animation: it
 .its-ec .ec-head { stroke: #fff; stroke-width: 2.5; opacity: 0; pointer-events: none; }
 .its-ec.singing .ec-rocco > g { animation: its-breathe 0.5s ease-in-out infinite; }
 .its-ec.washing { filter: saturate(0.6); }
-.its-ec:focus-visible { outline: 3px solid #FFD166; outline-offset: 2px; }
+.its-ec:focus-visible { outline: 4px solid #FFD166; outline-offset: -4px; } /* inset: the stage frame clips anything outside */
 .its-ec.dragging { cursor: grabbing; }
 .reduce-motion .its-ec *, .reduce-motion .its-ec { animation: none !important; transition: none !important; }
 /* Compression Coach: the line-up, the ceiling, the squash lever, one word up close */
@@ -682,7 +684,7 @@ svg .fig-eyes { transform-box: fill-box; transform-origin: center; animation: it
 .its-cc .cc-lock { font-family: var(--display); font-size: 14px; fill: #E4E2F7; }
 .its-cc:not(.stage2) .cc-close > :not(.cc-cubg):not(.cc-lock) { opacity: 0.18; pointer-events: none; }
 .its-cc.stage2 .cc-lock { display: none; }
-.its-cc:focus-visible { outline: 3px solid #FFD166; outline-offset: 2px; }
+.its-cc:focus-visible { outline: 4px solid #FFD166; outline-offset: -4px; } /* inset: the stage frame clips anything outside */
 .reduce-motion .its-cc *, .reduce-motion .its-cc { animation: none !important; transition: none !important; }
 .its-numbers summary { cursor: pointer; font-weight: 600; margin: 8px 0; }
 /* Flange Flight: the plane rides the sweep; the mountains are the comb notches */
@@ -700,7 +702,7 @@ svg .fig-eyes { transform-box: fill-box; transform-origin: center; animation: it
 .its-fl .fl-thr rect { fill: #6FA8FF; stroke: #121129; stroke-width: 3; } .its-fl .fl-ab rect { fill: #FF8A5B; stroke: #121129; stroke-width: 3; }
 .its-fl .fl-small, .its-fl .fl-ktxt { font-family: var(--display); font-size: 11px; fill: #E4E2F7; paint-order: stroke; stroke: #1B1838; stroke-width: 3px; pointer-events: none; }
 .its-fl .fl-ktxt { fill: #121129; stroke: none; font-size: 11px; }
-.its-fl:focus-visible { outline: 3px solid #FFD166; outline-offset: 2px; }
+.its-fl:focus-visible { outline: 4px solid #FFD166; outline-offset: -4px; } /* inset: the stage frame clips anything outside */
 .reduce-motion .its-fl *, .reduce-motion .its-fl { animation: none !important; transition: none !important; }
 
 /* The Session Finale: the whole session in one picture */
@@ -745,6 +747,6 @@ svg .fig-eyes { transform-box: fill-box; transform-origin: center; animation: it
 .its-fn .fn-disc.gold .fn-vinyl circle:first-child { stroke: #FFD166; stroke-width: 3; }
 .its-fn .fn-disc.gold .fn-label { fill: #FFD166; }
 .its-fn .fn-disc.spin .fn-vinyl { animation: its-spin 1.6s linear infinite; transform-box: fill-box; transform-origin: center; }
-.its-fn:focus-visible { outline: 3px solid #FFD166; outline-offset: 2px; }
+.its-fn:focus-visible { outline: 4px solid #FFD166; outline-offset: -4px; } /* inset: the stage frame clips anything outside */
 .reduce-motion .its-fn *, .reduce-motion .its-fn { animation: none !important; }
 .its-w-panel.its-finale .its-fstep { border-top: 0; margin-top: 0; padding-top: 0; }

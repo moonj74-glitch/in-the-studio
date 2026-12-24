@@ -23,7 +23,6 @@
     const p = api.player('world');
     const st = cfg.state;
     let at = 'patch';
-    let graph = null;
 
     // ---------- the room ----------
     const look = Object.assign({}, who.look, { accessory: 'headphones' });
@@ -72,8 +71,7 @@
     // ---------- playing the take ----------
     const roll = () => {
       if (p.playing) return;
-      graph = p.play((ctx, t0) => { const g = cfg.build(ctx, t0); return g; });
-      graph = p.graph;
+      p.play((ctx, t0) => cfg.build(ctx, t0));
       stageSvg.classList.add('rolling');
       rollBtn.textContent = '■ Stop the take';
       if (cfg.onRoll) cfg.onRoll();

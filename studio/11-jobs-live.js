@@ -388,13 +388,16 @@
         const n = takes.length + 1;
         const isFixed = roomOk(snap);
         takes.push({ n, snap, fixed: isFixed });
-        if (n === 1 || !isFixed) api.goal('before', api.met('before') || !isFixed);
-        if (isFixed) api.goal('after');
+        // Take 1 is always the baseline, even if the room was already fixed before it; an "after" take is a
+        // fixed take recorded later. (Before, fixing the room first left the before goal with no way forward.)
+        if (n === 1 || !isFixed) api.goal('before');
+        if (isFixed && n > 1) api.goal('after');
         p.play(build(snap));
         stage.classList.add('recording'); setTimeout(() => stage.classList.remove('recording'), 2500);
         renderTakes();
         fb.textContent = 'Take ' + n + ' recorded: ' + desc(snap) + '.';
-        say(isFixed ? 'That one felt clean. Play it next to the first take!' : n === 1 ? 'OK, that\'s how it sounds now. Hear the rumble and the clang?' : 'Still a bit rough in here. Keep going.');
+        say(isFixed && n === 1 ? 'That one felt clean — you fixed the room before making a baseline. That take is your reference now. Record one more and play them side by side.'
+          : isFixed ? 'That one felt clean. Play it next to the first take!' : n === 1 ? 'OK, that\'s how it sounds now. Hear the rumble and the clang?' : 'Still a bit rough in here. Keep going.');
       }
       function renderTakes() {
         S.clear(takeList);
@@ -405,9 +408,14 @@
           h('button.btn.small.listen', { type: 'button', onclick: () => { p.play(build(t.snap)); played.add(t.n); checkCompare(); } }, '▶ Play take ' + t.n))));
       }
       function checkCompare() {
-        const before = takes.filter((t) => !t.fixed).some((t) => played.has(t.n));
-        const after = takes.filter((t) => t.fixed).some((t) => played.has(t.n));
-        if (before && after) { api.goal('compare'); fb.textContent = 'Hear it? The hum between strums is gone, and each strum stops cleanly instead of ringing and clanging off the glass.'; }
+        const roughBefore = takes.filter((t) => !t.fixed).some((t) => played.has(t.n));
+        const before = roughBefore || played.has(1); // take 1 is the baseline, rough or not
+        const after = takes.filter((t) => t.fixed && t.n > 1).some((t) => played.has(t.n));
+        if (before && after) {
+          api.goal('compare');
+          fb.textContent = roughBefore ? 'Hear it? The hum between strums is gone, and each strum stops cleanly instead of ringing and clanging off the glass.'
+            : 'Both takes sound clean, because the room was already fixed before take 1. Next time, record the room as it is first, so you can hear what your changes did.';
+        }
       }
 
       // ---------- stations ----------
@@ -506,12 +514,12 @@
     ],
     hints: [
       'Press **Count in and record**. You\'ll hear four clicks, then Juniper sings three lines.',
-      'Tap each line on the screen to hear it. One take has a line that goes **sharp** (a bit too high); the other has a **cough**.',
+      'Tap each line on the screen to hear it. One take has a line that goes **sharp** (a bit too high); the other has a **cough**, and the note under the cough sags **flat** (a bit too low).',
       'For each line, pick the take where that line sounds right: tap its slot in the comp lane to switch. If both are fine, either works.',
     ],
     reed: [
       'Building a performance from the best parts of several takes is called **comping** (from "composite").',
-      'Notes that are **sharp** are slightly higher than they should be. You might hear it as a sour or tense sound against the melody.',
+      'Notes that are **sharp** are slightly higher than they should be; **flat** notes are slightly lower. You might hear either as a sour or tense sound against the melody.',
       'A comp is a set of choices that point at the original takes. The originals don\'t change, so you can always change your mind.',
     ],
     learned: ['A **count-in** helps the performer start in time.', 'Recording more than one **take** gives you choices.', 'A **comp** takes the best line from each take, and the **originals stay safe**.'],
@@ -667,7 +675,7 @@
           heardLine[n][li] = true;
           fb.textContent = 'Line ' + (li + 1) + ' from take ' + n + '.';
           const pr = problem(n, li);
-          say(pr === 'cough' ? 'Ugh, sorry, I coughed in line ' + (li + 1) + '!' : pr === 'sharp' ? 'Ooh, I went a bit sharp on line ' + (li + 1) + ' there.' : 'Line ' + (li + 1) + ' of take ' + n + ' felt good.');
+          say(pr === 'cough' ? 'Ugh, sorry, I coughed in line ' + (li + 1) + ', and that note went flat!' : pr === 'sharp' ? 'Ooh, I went a bit sharp on line ' + (li + 1) + ' there.' : 'Line ' + (li + 1) + ' of take ' + n + ' felt good.');
         } else say('That\'s the whole of take ' + n + '.');
         draw();
       };

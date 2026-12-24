@@ -271,12 +271,25 @@
       const chart = h('div.its-lines');
       const fb = h('p.its-feedback', { 'aria-live': 'polite' });
       const spreadOut = h('p.its-spread', { 'aria-live': 'polite' });
-      let measureTimer = 0; let seq = 0;
+      let measureTimer = 0; let seq = 0; let measuring = false;
+      // The dry (bypassed) take never changes, so it is rendered once per visit; only the compressed take is
+      // rendered again when a control moves. The compressor is held neutral in the dry render.
+      let dryJob = null;
+      const dryRender = () => dryJob || (dryJob = A.render(build({ once: true, force: { bypass: true, matchGain: 1, threshold: 0, ratio: 1, attack: 0.003, release: 0.25 } }), DUR)
+        .catch((e) => { dryJob = null; throw e; }));
       async function measure() {
         const my = ++seq;
-        const dry = await A.render(build({ once: true, force: { bypass: true, matchGain: 1 } }), DUR);
-        const wet = await A.render(build({ once: true, force: { bypass: false } }), DUR);
+        setMeasuring(true);
+        let dry, wet;
+        try {
+          dry = await dryRender();
+          wet = await A.render(build({ once: true, force: { bypass: false } }), DUR);
+        } catch (e) {
+          if (my === seq) setMeasuring(false); // never leave the bypass locked; it keeps the last matched level
+          return;
+        }
         if (my !== seq) return;
+        setMeasuring(false);
         const dl = lines.map(([a, b]) => A.rmsDb(dry, a, b));
         const wl = lines.map(([a, b]) => A.rmsDb(wet, a, b));
         const spreadD = Math.max(...dl) - Math.min(...dl);
@@ -315,7 +328,7 @@
         checkCompare();
       }
       function checkCompare() { if (api.met('shape') && heard.on && heard.off) api.goal('compare'); }
-      const remeasure = () => { clearTimeout(measureTimer); measureTimer = setTimeout(measure, 250); };
+      const remeasure = () => { setMeasuring(true); clearTimeout(measureTimer); measureTimer = setTimeout(measure, 250); };
       const upd = (k) => (v) => { st[k] = v; if (p.graph && p.graph.set) p.graph.set({ [k]: v }); remeasure(); drawPic(); };
       const thr = ui.slider({ key: 'threshold', label: 'Threshold', min: -50, max: 0, step: 1, value: st.threshold, fmt: (v) => v + ' dB', onInput: upd('threshold'), zone: [-38, -18] });
       const rat = ui.slider({ key: 'ratio', label: 'Ratio', min: 1, max: 20, step: 0.5, value: st.ratio, fmt: (v) => v + ':1', onInput: upd('ratio'), zone: [2.5, 8] });
@@ -323,9 +336,22 @@
       const rel = ui.slider({ key: 'release', label: 'Release', min: 0.02, max: 1, step: 0.01, value: st.release, fmt: (v) => Math.round(v * 1000) + ' ms', onInput: upd('release'), zone: [0.06, api.variant % 2 ? 0.2 : 0.4] });
       const stage2 = h('div.its-stage2', { hidden: true }, h('h3', 'Stage 2 · Attack and release'), att.el, rel.el);
       const bypassSeg = ui.seg('Hear:', [{ value: false, label: 'Compressed' }, { value: true, label: 'Bypass (loudness-matched)' }], false, (v) => {
+        if (v && measuring && !st.bypass) { bypassSeg.set(false); return; } // its level isn't matched to the new settings yet
         st.bypass = v; if (p.graph && p.graph.set) p.graph.set({ bypass: v, matchGain: st.matchGain });
+        if (measuring) setMeasuring(true); // back on Compressed mid-measurement: the bypass waits again
         if (p.playing) { heard[v ? 'off' : 'on'] = true; if (heard.on && heard.off) api.goal('listen'); checkCompare(); }
       });
+      // Until the levels for the current settings are measured, the bypass can't be loudness-matched,
+      // so it waits (otherwise it could sound louder or quieter, the very bias this job teaches against).
+      const bypassBtn = bypassSeg.querySelector('[data-value="true"]');
+      function setMeasuring(on) {
+        measuring = on;
+        if (!bypassBtn) return;
+        const lock = on && !st.bypass; // already listening to the bypass: its level updates when the measurement lands
+        bypassBtn.disabled = lock;
+        bypassBtn.setAttribute('aria-disabled', String(lock));
+        bypassBtn.textContent = on ? 'Measuring levels…' : 'Bypass (loudness-matched)';
+      }
       // ---------- the line-up: four lines, the ceiling (threshold), the squash lever (ratio), one word up close ----------
       const who = S.PEOPLE[api.variant % 2 ? 'mara' : 'lila']; const first = who.name.split(' ')[0];
       const punchy = api.variant % 2 === 1;

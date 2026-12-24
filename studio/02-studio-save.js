@@ -143,7 +143,7 @@
     }
     if (Array.isArray(raw.sessions)) {
       const seen = new Set();
-      raw.sessions.slice(0, MAX_SESSIONS).forEach((s) => {
+      raw.sessions.forEach((s) => {
         if (!isObj(s) || !isStr(s.id, 80) || seen.has(s.id) || !SESSION_KINDS.includes(s.kind) || !isStr(s.title, 80) || !isObj(s.mix)) { problems.push('session'); return; }
         seen.add(s.id);
         out.sessions.push({
@@ -156,6 +156,10 @@
           take: isObj(s.take) ? { mic: { dist: clamp(Number(s.take.mic && s.take.mic.dist) || 0.5, 0.05, 5), angle: clamp(Number(s.take.mic && s.take.mic.angle) || 0, -180, 180) }, noise: s.take.noise === true } : null,
         });
       });
+      // Over the cap: the oldest mixes go first, but a Session Finale mix is never pushed out by other mixes.
+      const t = save.trimSessions(out.sessions);
+      out.sessions = t.kept;
+      t.dropped.forEach((s) => problems.push('session ' + s.id + ' (library over ' + MAX_SESSIONS + ')'));
     }
     if (isObj(raw.golden)) {
       out.golden.asked = Number.isInteger(raw.golden.asked) && raw.golden.asked >= 0 ? raw.golden.asked : 0;
@@ -189,6 +193,27 @@
     if (isObj(m.comp)) out.comp = { threshold: clamp(+m.comp.threshold || -20, -60, 0), ratio: clamp(+m.comp.ratio || 2, 1, 20), attack: clamp(+m.comp.attack || 0.01, 0, 1), release: clamp(+m.comp.release || 0.2, 0.01, 1) };
     out.master = clamp(+m.master || 0, -24, 6);
     return out;
+  };
+
+  // The library holds up to MAX_SESSIONS mixes (newest first). When it is over, the oldest mixes that
+  // are not Session Finale mixes go first; Finale mixes only go if nothing else is left to remove.
+  save.MAX_SESSIONS = MAX_SESSIONS;
+  save.NEARLY_FULL = MAX_SESSIONS - 5;
+  save.trimSessions = (list) => {
+    const kept = list.slice();
+    const dropped = [];
+    for (let i = kept.length - 1; kept.length > MAX_SESSIONS && i >= 0; i--) {
+      if (kept[i].kind !== 'finale') dropped.unshift(kept.splice(i, 1)[0]);
+    }
+    while (kept.length > MAX_SESSIONS) dropped.unshift(kept.pop());
+    return { kept, dropped };
+  };
+  // A short note for the player when the library is full or nearly full ('' when there is room).
+  save.libraryNote = (slice, dropped) => {
+    const n = slice.sessions.length;
+    if (dropped && dropped.length) return 'Your library was full, so the oldest ' + (dropped.length === 1 ? 'mix' : dropped.length + ' mixes') + ' (' + dropped.map((s) => '“' + s.title + '”').join(', ') + ') made room. Remove mixes in the Lounge to keep more.';
+    if (n >= save.NEARLY_FULL) return 'Library nearly full: ' + n + ' of ' + MAX_SESSIONS + ' mixes. Remove one in the Lounge so nothing gets pushed out.';
+    return '';
   };
 
   save.has = (slice, id) => Boolean(slice.awards[id]);

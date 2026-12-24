@@ -111,8 +111,10 @@
     const unplugBtn = h('button.btn.small', { type: 'button', id: 'its-unplug', hidden: true, onclick: () => { if (selected && conns[selected]) unplug(selected); } }, 'Unplug');
     const selOut = h('select', { 'aria-label': 'Output to connect' }, o.outs.map((j) => h('option', { value: j.id }, kit.TYPES[j.type].shape + ' ' + j.label)));
     const selIn = h('select', { 'aria-label': 'Input to connect to' }, o.ins.map((j) => h('option', { value: j.id }, kit.TYPES[j.type].shape + ' ' + j.label)));
+    // Connect always connects the two listed jacks, even if that output was already picked by a tap
+    // (picking it again would otherwise put it down, and the input would then be unplugged instead).
     const listRow = h('div.its-patch-list', h('span.small', 'Or connect from a list:'), selOut, h('span', '→'), selIn,
-      h('button.btn.small', { type: 'button', 'data-connect': '1', onclick: () => { pickOut(selOut.value); pickIn(selIn.value); } }, 'Connect'));
+      h('button.btn.small', { type: 'button', 'data-connect': '1', onclick: () => { selected = null; pickOut(selOut.value); pickIn(selIn.value); } }, 'Connect'));
     const wrap = h('div.its-patch', h('div.its-patch-area', overlay, grid), h('div.row', unplugBtn), status, listRow);
 
     const byId = (id) => o.outs.find((j) => j.id === id) || o.ins.find((j) => j.id === id);
