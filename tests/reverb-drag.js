@@ -7,7 +7,7 @@ async function check() {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
-    await page.goto(process.env.ITS_URL + '?profile=reverb-regression');
+    await page.goto((process.env.ITS_URL || 'http://127.0.0.1:8714/index.html') + '?profile=reverb-regression');
     await page.click('#h-create');
     await page.click('#h-go-studio');
     await page.evaluate(() => {

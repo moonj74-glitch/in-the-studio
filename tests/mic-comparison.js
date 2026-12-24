@@ -7,7 +7,7 @@ async function check() {
     const page = await browser.newPage();
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
-    await page.goto(process.env.ITS_URL + '?profile=mic-regression');
+    await page.goto((process.env.ITS_URL || 'http://127.0.0.1:8714/index.html') + '?profile=mic-regression');
     await page.click('#h-create');
     await page.click('#h-go-studio');
     await page.evaluate(() => {
