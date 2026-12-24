@@ -7,8 +7,8 @@
   'use strict';
   const S = RC.studio = RC.studio || {};
 
-  S.VERSION = '0.10.3';
-  S.BUILD = '0.10.3-standalone';
+  S.VERSION = '0.11.0-draft'; // sw.js names its cache after this; tests/identity.js holds them together
+  S.BUILD = '0.11.0-draft-standalone';
   S.SAVE_V = 1; // version of the venue's own save slice (venues.studio)
 
   const util = {

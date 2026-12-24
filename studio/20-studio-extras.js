@@ -143,13 +143,15 @@
       S.clear(libBox);
       if (!sl.sessions.length) { libBox.appendChild(h('p.its-muted', 'Your saved mixes and session versions will appear here.')); return; }
       sl.sessions.forEach((s) => { const broken = missingSong(s); libBox.appendChild(h('div.its-libitem', { dataset: { session: s.id } },
-        h('div', h('b', s.title), h('small', ' · ' + ({ 'city-copy': 'session version of a city song', finale: 'Session Finale mix', freemix: 'free mix' }[s.kind])),
+        h('div', h('b', s.title), h('small', ' · ' + save.KIND_NAMES[s.kind]),
           s.source ? h('small.its-muted', ' — copied from “' + s.source.songTitle + '”; the original stays untouched') : null,
           broken ? h('small.its-muted', ' — this copy\'s song data is missing, so it can\'t play') : null),
         h('div.row',
-          h('button.btn.small.listen', { type: 'button', dataset: { play: s.id }, disabled: broken, onclick: () => p.play(S.mixer.sessionGraph(s)) }, '▶ Play'),
-          h('button.btn.small', { type: 'button', onclick: () => p.stop() }, '■'),
-          h('button.btn.small', { type: 'button', disabled: broken, onclick: () => S.go('freemix', { session: s.id }) }, 'Open in Free Mix'),
+          // A console session has its own tracks and rack, which only the console can play.
+          s.kind === 'console8' ? h('button.btn.small', { type: 'button', dataset: { openConsole: s.id }, onclick: () => S.go('console8', { session: s.id }) }, 'Open in the console') : [
+            h('button.btn.small.listen', { type: 'button', dataset: { play: s.id }, disabled: broken, onclick: () => p.play(S.mixer.sessionGraph(s)) }, '▶ Play'),
+            h('button.btn.small', { type: 'button', onclick: () => p.stop() }, '■'),
+            h('button.btn.small', { type: 'button', disabled: broken, onclick: () => S.go('freemix', { session: s.id }) }, 'Open in Free Mix')],
           h('button.btn.small.ghost', { type: 'button', onclick: () => removeSession(s) }, 'Remove')))); });
     };
     function removeSession(s) {
@@ -416,13 +418,10 @@
         sess.title = title.value.slice(0, 60) || 'Untitled session';
         sess.updatedAt = Date.now();
         sess.mix = S.save.checkMix(mix);
-        const i = sl.sessions.findIndex((x) => x.id === sess.id);
-        if (i >= 0) sl.sessions[i] = S.util.clone(sess); else sl.sessions.unshift(S.util.clone(sess));
-        const trimmed = save.trimSessions(sl.sessions);
-        sl.sessions = trimmed.kept;
+        if (!(await S.keepSession(sess))) { status.textContent = S.LIBRARY_FULL; return; }
         const r = await S.persist();
         status.textContent = r && r.ok ? '✓ Session version saved (storage confirmed).' : 'Not saved to storage: ' + ((r && r.reason) || 'unknown');
-        const libNote = save.libraryNote(sl, trimmed.dropped);
+        const libNote = save.libraryNote(sl);
         if (libNote) { status.textContent += ' ' + libNote; ui.toast(libNote, 'warn'); }
         checkOriginal();
       };
@@ -437,7 +436,7 @@
         status);
       checkOriginal();
     }
-    function newCityCopy(songId) {
+    async function newCityCopy(songId) {
       const song = S.host.songs.get(songId);
       const meta = songs.find((s) => s.id === songId);
       const now = Date.now();

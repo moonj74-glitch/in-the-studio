@@ -1,7 +1,11 @@
 /* Layout and input check: every studio screen at desktop and phone sizes (no sideways scroll),
    a touch-only first job on a phone, and keyboard-only patching.  Run: node tests/layout.js OUTDIR */
 const { chromium, devices } = require('playwright');
-const OUT = process.argv[2] || '.';
+const fs = require('fs'), os = require('os'), path = require('path');
+// F6: default used to be '.' (the repo root); default to a fresh temp dir instead
+// and make sure the output directory exists. Tracked files are never touched.
+const OUT = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'its-layout-'));
+fs.mkdirSync(OUT, { recursive: true });
 const BASE = 'http://127.0.0.1:8714/index.html';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;

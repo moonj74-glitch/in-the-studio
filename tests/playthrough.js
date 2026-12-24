@@ -9,6 +9,7 @@ const os = require('os');
 
 const BASE = process.env.ITS_URL || 'http://127.0.0.1:8714/index.html';
 const OUT = process.env.ITS_OUT || fs.mkdtempSync(path.join(os.tmpdir(), 'its-pt-'));
+fs.mkdirSync(OUT, { recursive: true }); // F6: an explicit OUT path must exist before screenshots
 const RUN = Date.now().toString(36);
 const PA = 'A' + RUN; const PB = 'B' + RUN; const PC = 'C' + RUN;
 const results = [];

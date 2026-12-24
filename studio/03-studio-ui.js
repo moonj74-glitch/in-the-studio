@@ -68,9 +68,62 @@
   S.text = (k) => (S.host && S.host.text && S.host.text[k]) || TEXT[k];
 
   let soundWatch = null, offAudioState = null, soundArmed = false;
+  let lastConfirmedSave = null;
+  let pendingSave = null;
+  let mounted = false;
+  function flushDirty() {
+    if (!mounted || !S.slice || S.readOnly) return;
+    const current = JSON.stringify(S.slice);
+    if (current !== lastConfirmedSave && current !== pendingSave) return S.persist();
+  }
+  function onPageHide() { try { flushDirty(); } catch (e) {} }
+
+  // Each mount is one visit. Saves belong to the visit and host that made them: a save still in flight
+  // when the venue is remounted (on another host or profile) must not land in the new host, and its
+  // result must not change the new visit's status or dedupe state.
+  // Host contract: host.id names the profile, host.generation changes whenever that profile's whole record is
+  // replaced (restore, recover). A host without an id is matched only by being the same object.
+  let visit = 0;
+  let saveSeq = 0;
+  let latest = null;              // the newest save the current visit is waiting on
+  let adopted = null;             // { entry, visit, signature }: an earlier visit's save this visit started from
+  const inFlight = [];            // { host, hostId, generation, seq, visit, snapshot } not yet confirmed or refused
+  S.unsavedFromEarlierVisit = []; // the newest refused save per profile from an earlier visit; offered again
+  const orNull = (v) => (v == null ? null : v);
+  const sameRecord = (p, host) => p.generation === orNull(host.generation)
+    && (p.hostId != null && host.id != null ? p.hostId === host.id : p.hostId == null && host.id == null && p.host === host);
+  const samePlace = (p, q) => sameRecord(p, { id: q.hostId, generation: q.generation }) || (p.hostId == null && q.hostId == null && p.generation === q.generation && p.host === q.host);
+  const dropKept = (test) => { S.unsavedFromEarlierVisit = S.unsavedFromEarlierVisit.filter((k) => !test(k)); };
+  const newestOf = (list) => list.reduce((a, b) => (!a || b.seq > a.seq ? b : a), null);
+
+  // Progress from an earlier visit that storage refused, for a home screen that wants to show or retry it.
+  S.unsavedFor = (host) => newestOf(S.unsavedFromEarlierVisit.filter((k) => sameRecord(k, host)));
+  // The studio record on screen now, saved or not, or null when the studio is closed or read-only.
+  S.liveSlice = () => (mounted && !S.readOnly && S.slice ? S.util.clone(S.slice) : null);
+  S.retryUnsaved = (host) => {
+    const kept = S.unsavedFor(host);
+    if (!kept) return Promise.resolve({ ok: true, nothing: true });
+    saving = saving.then(() => host.venue.save('studio', S.util.clone(kept.snapshot))).then((r) => {
+      if (r && r.ok) dropKept((k) => samePlace(k, kept) && k.seq <= kept.seq);
+      return r || { ok: false, reason: 'storage refused the write' };
+    }).catch((e) => ({ ok: false, reason: e.message }));
+    return saving;
+  };
+
   S.mount = (el, host) => {
+    if (mounted) S.unmount(); // a second mount ends the first visit properly, saving it to its own host
     S.host = host;
-    const loaded = host.venue.load('studio');
+    S.readOnly = null; // belongs to one mounted save; a later mount decides again
+    visit++;
+    latest = null; adopted = null;
+    let loaded = host.venue.load('studio');
+    // Remount sequencing: if this same profile has a newer change that is still being saved, or that storage
+    // refused after the player left, start from it so the new visit does not overwrite it with older data.
+    // A stored save this build cannot read is never replaced.
+    const earlier = newestOf(inFlight.concat(S.unsavedFromEarlierVisit).filter((p) => sameRecord(p, host)));
+    const storedIsNewer = loaded ? Boolean(S.save.check(loaded).newer) : false;
+    const start = earlier && !storedIsNewer && (!loaded || (earlier.snapshot.updatedAt || 0) >= (loaded.updatedAt || 0)) ? earlier : null;
+    if (start) loaded = S.util.clone(start.snapshot);
     let slice = null;
     let note = '';
     if (loaded) {
@@ -81,6 +134,16 @@
     }
     S.firstVisit = !slice;
     S.slice = slice || S.save.empty();
+    lastConfirmedSave = slice && !start ? JSON.stringify(S.slice) : null;
+    pendingSave = null;
+    const waiting = start && inFlight.includes(start);
+    if (waiting) {
+      // Not saved yet: only this save's own result may mark it saved. If it is refused, the next flush writes it.
+      latest = start;
+      pendingSave = JSON.stringify(S.slice);
+      adopted = { entry: start, visit, signature: pendingSave };
+    }
+    mounted = true;
     // Make sure the wardrobe holds every studio wearable this save owns (idempotent).
     S.save.owned(S.slice, 'wearable').forEach((id) => host.wardrobe.grant(id, S.REWARDS[id]));
     A.listenVolume = S.slice.settings.listenVolume;
@@ -116,15 +179,26 @@
     if (playKey) document.removeEventListener('keydown', playKey);
     playKey = onPlayKey;
     document.addEventListener('keydown', playKey);
+    // Older iOS Safari (<13) has no Pointer Events; touchend covers the first tap there.
+    root.addEventListener('touchend', () => A.start(), { once: true, capture: true, passive: true });
+    // Fast close: flush changed studio data only while the venue is mounted.
+    window.addEventListener('pagehide', onPageHide);
     if (note) setTimeout(() => ui.toast(note, 'warn'), 50);
     S.go('lobby');
-    if (S.firstVisit && !S.readOnly) S.persist();
+    if (waiting) setStatus('saving');
+    else if (start) {
+      setTimeout(() => ui.toast('Your last studio change had not been saved. It is back on screen and is being saved now.', 'warn'), 50);
+      S.persist();
+    } else if (S.firstVisit && !S.readOnly) S.persist();
   };
   S.unmount = () => {
     if (playKey) { document.removeEventListener('keydown', playKey); playKey = null; }
     if (soundWatch) { document.removeEventListener('visibilitychange', soundWatch); soundWatch = null; }
     if (offAudioState) { offAudioState(); offAudioState = null; }
     soundArmed = false;
+    flushDirty();
+    mounted = false;
+    window.removeEventListener('pagehide', onPageHide);
     leaveScreen();
     A.stopAll();
     cancelAnimationFrame(raf); raf = 0;
@@ -155,19 +229,75 @@
   let saving = Promise.resolve();
   S.persist = () => {
     if (S.readOnly) { setStatus('error', 'Read-only: newer studio save'); return Promise.resolve({ ok: false }); }
-    S.slice.updatedAt = Date.now();
+    // Bind this save to the host, profile and visit it was made on. S.host may change, and the host object
+    // may be re-pointed at a restored record, before the chain reaches it; so keep the save function too.
+    const host = S.host;
+    const venue = host.venue;
+    const write = venue.save;
+    const myVisit = visit;
+    S.slice.updatedAt = Math.max(Date.now(), (S.slice.updatedAt || 0) + 1); // always newer, even if the clock steps back
     // Every studio wearable the save owns is in the city wardrobe (grant is idempotent).
-    S.save.owned(S.slice, 'wearable').forEach((id) => S.host.wardrobe.grant(id, S.REWARDS[id]));
+    S.save.owned(S.slice, 'wearable').forEach((id) => host.wardrobe.grant(id, S.REWARDS[id]));
     const snapshot = S.util.clone(S.slice);
+    const signature = JSON.stringify(snapshot);
+    const entry = { host, hostId: orNull(host.id), generation: orNull(host.generation), seq: ++saveSeq, visit: myVisit, snapshot };
+    inFlight.push(entry);
+    latest = entry;
+    pendingSave = signature;
     setStatus('saving');
-    saving = saving.then(() => S.host.venue.save('studio', snapshot)).then((r) => {
-      if (r && r.ok) setStatus('saved');
-      else {
-        setStatus('error', (r && r.reason) || 'not saved');
-        ui.toast('Not saved: ' + ((r && r.reason) || 'storage refused the write') + '. Your progress is still here in this tab.', 'warn');
+    // The signature this result may confirm on screen, or null if it belongs to a visit that has ended.
+    const mine = () => {
+      if (!mounted) return null;
+      if (myVisit === visit) return signature;
+      return adopted && adopted.entry === entry && adopted.visit === visit ? adopted.signature : null;
+    };
+    const settle = () => { const i = inFlight.indexOf(entry); if (i >= 0) inFlight.splice(i, 1); };
+    const confirmed = () => {
+      dropKept((k) => samePlace(k, entry) && k.seq < entry.seq); // this save already contains them
+      const sig = mine();
+      if (sig === null) return;
+      lastConfirmedSave = sig;
+      if (pendingSave === sig) pendingSave = null;
+      if (latest !== entry) return;
+      if (JSON.stringify(S.slice) === sig) setStatus('saved');
+      else flushDirty(); // changed again while saving: save that too before saying "Saved"
+    };
+    const failed = (r) => {
+      const reason = (r && r.reason) || 'storage refused the write';
+      const sig = mine();
+      if (sig !== null) {
+        if (pendingSave === sig) pendingSave = null;
+        if (latest !== entry) return; // a newer save that contains this change is still on its way
+        setStatus('error', reason);
+        // r.help comes from a host that can no longer save at all, and says what to do instead of trying again.
+        if (r && r.help) ui.toast('Not saved: ' + reason + '. ' + r.help, 'warn');
+        else ui.toast(myVisit === visit ? 'Not saved: ' + reason + '. Your progress is still here in this tab.'
+          : 'Your last studio change was not saved: ' + reason + '. It is still on this screen and will be tried again when you change something or leave.', 'warn');
+        return;
       }
+      if (r && r.superseded) {
+        // The whole record was replaced after this change was made (a restored backup). Never write over it.
+        if (mounted) ui.toast('An older studio change was not saved: ' + reason + '.', 'warn');
+        return;
+      }
+      // An earlier visit's save was refused after the player left: keep the newest one and offer it again.
+      if (S.unsavedFromEarlierVisit.some((k) => samePlace(k, entry) && k.seq > entry.seq)) return;
+      dropKept((k) => samePlace(k, entry));
+      S.unsavedFromEarlierVisit.push(Object.assign({}, entry, { reason, at: Date.now() }));
+      if (mounted) ui.toast('A save from your earlier studio visit did not reach storage (' + reason + '). ' + ((r && r.help) || 'It is kept in this tab.'), 'warn');
+      S.bus.emit('unsaved', { host, reason });
+    };
+    saving = saving.then(() => {
+      // The host object was re-pointed at another profile but still offers the same save function: that function
+      // may now write to the other profile, so do not use it. The change stays kept for its own profile.
+      const moved = orNull(host.id) !== entry.hostId || orNull(host.generation) !== entry.generation;
+      if (moved && host.venue === venue && venue.save === write) return { ok: false, reason: 'the studio was switched to another save first' };
+      return write.call(venue, 'studio', S.util.clone(snapshot));
+    }).then((r) => {
+      settle();
+      if (r && r.ok) confirmed(); else failed(r);
       return r;
-    }).catch((e) => { setStatus('error', e.message); return { ok: false, reason: e.message }; });
+    }).catch((e) => { settle(); failed({ reason: e.message }); return { ok: false, reason: e.message }; });
     return saving;
   };
   function setStatus(kind, msg) {
@@ -220,7 +350,7 @@
       A.setListenVolume(vol.value / 100);
       volOut.textContent = vol.value + '%';
       S.slice.settings.listenVolume = vol.value / 100;
-      clearTimeout(volTimer); volTimer = setTimeout(() => S.persist(), 800);
+      clearTimeout(volTimer); volTimer = setTimeout(flushDirty, 800);
     });
     return h('header.its-top',
       h('button.its-word', { onclick: () => S.go('lobby'), 'aria-label': 'In the Studio lobby' }, h('span', 'IN THE'), h('span', 'STUDIO')),
@@ -299,6 +429,27 @@
     if (d.onClose) d.onClose();
     if (d.prev && d.prev.focus && document.contains(d.prev)) d.prev.focus();
   };
+
+  // Put a session in the library. When it is full, the player picks what to remove, or cancels; nothing goes by itself.
+  // Resolves to true when the session is in the library. The caller still saves with S.persist().
+  S.keepSession = (sess) => new Promise((resolve) => {
+    const sl = S.slice;
+    if (S.save.addSession(sl, sess).ok) { resolve(true); return; }
+    let done = false;
+    const finish = (ok) => { if (done) return; done = true; ui.closeDialog(); resolve(ok); };
+    const rows = sl.sessions.map((s) => h('div.its-libitem', { dataset: { full: s.id } },
+      h('div', h('b', s.title), h('small', ' · ' + S.save.KIND_NAMES[s.kind] + ' · saved ' + new Date(s.updatedAt).toLocaleDateString())),
+      h('button.btn.small.danger', { type: 'button', 'aria-label': 'Remove “' + s.title + '” and save the new one', onclick: () => {
+        sl.sessions = sl.sessions.filter((x) => x.id !== s.id);
+        finish(S.save.addSession(sl, sess).ok);
+      } }, 'Remove this one')));
+    ui.dialog({ title: 'Your library is full',
+      body: h('div', { id: 'its-lib-full' }, h('p', 'It holds ' + S.save.MAX_SESSIONS + ' saved mixes and sessions. To save “' + sess.title + '”, choose one to remove. Nothing is removed unless you pick it.'),
+        h('div', { style: { maxHeight: '50vh', overflowY: 'auto' } }, rows)),
+      actions: [h('button.btn.primary', { type: 'button', id: 'its-lib-full-cancel', onclick: () => finish(false) }, 'Cancel, keep them all')],
+      onClose: () => finish(false) });
+  });
+  S.LIBRARY_FULL = 'Not saved: your library is full, and nothing was removed. Press save again to choose what to remove.';
 
   ui.figure = (look, wear) => S.host.renderFigure(look, wear || []);
   ui.portrait = (who, size) => {
@@ -583,12 +734,13 @@
         h('button.btn', { onclick: () => S.go('lounge') }, '🛋️ Lounge: gear, shelf, library'),
         h('button.btn', { onclick: () => S.go('golden'), disabled: !firstDone }, '👂 Golden Ears practice'),
         h('button.btn', { onclick: () => S.go('lab'), disabled: !firstDone }, '🧪 Sound Lab free play'),
-        h('button.btn', { onclick: () => S.go('freemix'), disabled: !firstDone }, '🎚️ Free mix (ungraded)')),
+        h('button.btn', { onclick: () => S.go('freemix'), disabled: !firstDone }, '🎚️ Free mix (ungraded)'),
+        h('button.btn', { id: 'its-console8', onclick: () => S.go('console8'), disabled: !firstDone }, '🎛️ 8-track console (import + mix)')),
       ui.check('Interface sounds (cable clicks, checklist chimes)', S.slice.settings.sfx !== false, (on) => { S.slice.settings.sfx = on; A.sfxOn = on; S.persist(); })));
   };
 
   // A suggested learning order: patching first, then the room, then effects, then mixing.
-  const SUGGESTED = ['first', 'cable', 'where', 'mic', 'room', 'hotline', 'taketwo', 'reverb', 'echo', 'flange', 'comp', 'makeroom', 'finale'];
+  const SUGGESTED = ['first', 'cable', 'where', 'mic', 'phase', 'room', 'hotline', 'taketwo', 'reverb', 'echo', 'flange', 'comp', 'makeroom', 'finale'];
   // The full job board. On phones it folds away (the room tiles and Up next cover getting around);
   // on wider screens it is always open.
   function sessionBoard(firstDone) {
