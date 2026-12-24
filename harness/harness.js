@@ -86,8 +86,10 @@
     }
     const back = readRaw(KEY);
     if (back !== text) {
-      try { if (storedRaw) s.setItem(KEY, storedRaw); } catch (e) { /* leave it */ }
-      return { ok: false, reason: 'storage did not confirm the write (read-back mismatch); the previous save was put back' };
+      try { if (storedRaw === null) s.removeItem(KEY); else s.setItem(KEY, storedRaw); } catch (e) { /* checked below */ }
+      const said = 'storage did not confirm the write (read-back mismatch); ';
+      if (readRaw(KEY) === storedRaw) return { ok: false, reason: said + (storedRaw === null ? 'nothing was saved' : 'the previous save was put back') };
+      return { ok: false, damaged: true, reason: said + 'the previous save could not be put back' + (stored && opts && opts.keepPrev ? ', but a copy of it is kept: use “Recover the save from before the last restore”' : '. Keep this page open and try again') };
     }
     env = next;
     askPersist();
@@ -616,7 +618,7 @@
   function doRestore(data) {
     closeDialog();
     const res = H.write(clone(data), { keepPrev: true, kind: 'restore' });
-    if (!res.ok) { dialog('Restore did not complete', h('p', { id: 'h-restore-error' }, 'Nothing was replaced: ' + res.reason + '.'), [h('button.btn.primary', { onclick: closeDialog }, 'OK')]); return; }
+    if (!res.ok) { dialog('Restore did not complete', h('p', { id: 'h-restore-error' }, (res.damaged ? '' : 'Nothing was replaced: ') + res.reason + '.'), [h('button.btn.primary', { onclick: closeDialog }, 'OK')]); return; }
     generation++;
     env = parseEnv(readRaw(KEY));
     showMap();
@@ -639,7 +641,7 @@
     next.venues = Object.assign({}, next.venues);
     delete next.venues.studio;
     const res = H.write(next, { keepPrev: true, kind: 'reset-studio' });
-    if (!res.ok) { dialog('Reset did not complete', h('p', { id: 'h-reset-error' }, 'Nothing was changed: ' + res.reason + '.'), [h('button.btn.primary', { onclick: closeDialog }, 'OK')]); return; }
+    if (!res.ok) { dialog('Reset did not complete', h('p', { id: 'h-reset-error' }, (res.damaged ? '' : 'Nothing was changed: ') + res.reason + '.'), [h('button.btn.primary', { onclick: closeDialog }, 'OK')]); return; }
     env = parseEnv(readRaw(KEY));
     showMap();
     toast('Studio progress reset. Your engineer and songs are unchanged.', 'ok');
