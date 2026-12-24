@@ -152,7 +152,11 @@
     clear(root);
     root.classList.add('its');
     root.classList.toggle('assist', S.slice.settings.assist);
-    root.appendChild(topBar());
+    const bar = root.appendChild(topBar());
+    // The bar stays on screen, so whatever the keyboard reaches must stop below it, not under it. Its height changes with the window.
+    const keepBelow = () => { document.documentElement.style.scrollPaddingTop = bar.isConnected ? (bar.offsetHeight + 10) + 'px' : ''; };
+    if (window.ResizeObserver) new ResizeObserver(keepBelow).observe(bar);
+    keepBelow();
     root.appendChild(rack());
     main = h('main.its-main', { id: 'its-main' });
     root.appendChild(main);
