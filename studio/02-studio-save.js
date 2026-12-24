@@ -146,7 +146,8 @@
     }
     if (Array.isArray(raw.sessions)) {
       const seen = new Set();
-      raw.sessions.slice(0, MAX_SESSIONS).forEach((s) => {
+      // Loading never trims: a save that holds more than the limit keeps every session. Only adding is limited (save.addSession).
+      raw.sessions.forEach((s) => {
         // console8 sessions carry their own payload (track sources, rack); the
         // generic branch below would drop it, so delegate to the console module.
         // Fail closed when the module is not loaded (e.g. plain-Node test context).
@@ -203,6 +204,17 @@
     out.master = clamp(+m.master || 0, -24, 6);
     return out;
   };
+
+  // The one way a new session enters the library. Refuses when it is full; never drops an older one to make room.
+  save.MAX_SESSIONS = MAX_SESSIONS;
+  save.addSession = (slice, sess) => {
+    const i = slice.sessions.findIndex((x) => x.id === sess.id);
+    if (i >= 0) { slice.sessions[i] = sess; return { ok: true, updated: true }; }
+    if (slice.sessions.length >= MAX_SESSIONS) return { ok: false, full: true };
+    slice.sessions.unshift(sess);
+    return { ok: true, updated: false };
+  };
+  save.KIND_NAMES = { 'city-copy': 'session version of a city song', finale: 'Session Finale mix', freemix: 'free mix', console8: '8-track console session' };
 
   save.has = (slice, id) => Boolean(slice.awards[id]);
   // Grant a one-time item. Returns true only the first time.

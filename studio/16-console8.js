@@ -557,31 +557,44 @@
         grid);
     }
 
-    async function saveSession(titleInput) {
-      const title = (titleInput.value || '').trim().slice(0, 60) || 'Untitled console';
+    // asNew: always a separate session. Otherwise this saves over the session that is open, which the button names.
+    const typedTitle = (input) => (input.value || '').trim().slice(0, 60) || 'Untitled console';
+    const openOne = () => (editingId ? S.slice.sessions.find((x) => x.id === editingId) : null) || null;
+    async function saveSession(titleInput, asNew) {
+      const title = typedTitle(titleInput);
       const payload = C8.serialize(state);
       const now = Date.now();
-      const existing = editingId ? S.slice.sessions.find((x) => x.id === editingId) : null;
+      const existing = asNew ? null : openOne();
+      const kept = asNew ? openOne() : null;
       const sess = {
-        id: editingId || uid('c8'), kind: 'console8', title,
+        id: existing ? existing.id : uid('c8'), kind: 'console8', title,
         createdAt: existing ? existing.createdAt : now, updatedAt: now,
         source: null, song: null, take: null,
         mix: payload.mix, console: payload.console,
       };
-      const i = S.slice.sessions.findIndex((x) => x.id === sess.id);
-      if (i >= 0) S.slice.sessions[i] = sess; else S.slice.sessions.unshift(sess);
+      if (!(await S.keepSession(sess))) { saveStatus = S.LIBRARY_FULL; renderBody(); return; }
       editingId = sess.id;
       editingTitle = title;
       const r = await S.persist();
-      saveStatus = r && r.ok ? '✓ Saved “' + title + '” (storage confirmed).' : 'Not saved: ' + ((r && r.reason) || 'unknown');
+      saveStatus = r && r.ok ? '✓ Saved “' + title + '” (storage confirmed).' + (kept ? ' “' + kept.title + '” is still in your library.' : '') : 'Not saved: ' + ((r && r.reason) || 'unknown');
       renderBody();
     }
 
     function saveSection() {
       const titleInput = h('input', { type: 'text', id: 'its-c8-title', maxlength: 60, value: editingTitle, 'aria-label': 'Session title' });
-      titleInput.addEventListener('input', () => { editingTitle = titleInput.value; });
       const statusEl = h('p.its-c8-savestatus', { id: 'its-c8-status', role: 'status' }, saveStatus);
-      const saveBtn = h('button.btn.primary', { type: 'button', id: 'its-c8-save', onclick: () => saveSession(titleInput) }, '💾 Save console session');
+      // With a session open, a new title means a new session: the main button keeps both. Replacing or renaming the open one has its own button.
+      const isNew = () => { const o = openOne(); return !o || typedTitle(titleInput) !== o.title; };
+      const saveBtn = h('button.btn.primary', { type: 'button', id: 'its-c8-save', onclick: () => saveSession(titleInput, isNew()) });
+      const otherBtn = h('button.btn', { type: 'button', id: 'its-c8-save-other', onclick: () => saveSession(titleInput, !isNew()) });
+      const label = () => {
+        const o = openOne();
+        saveBtn.textContent = !o ? '💾 Save console session' : isNew() ? '💾 Save as a new session' : '💾 Save changes to “' + o.title + '”';
+        otherBtn.hidden = !o;
+        otherBtn.textContent = !o ? '' : isNew() ? 'Rename “' + o.title + '” and save over it' : 'Save as a new session';
+      };
+      titleInput.addEventListener('input', () => { editingTitle = titleInput.value; label(); });
+      label();
       const list = h('div.its-c8-sessions', { id: 'its-c8-sessions' });
       const mine = S.slice.sessions.filter((s) => s.kind === 'console8');
       if (!mine.length) list.appendChild(h('p.its-muted.small', 'No saved console sessions yet.'));
@@ -597,7 +610,7 @@
           } }, 'Load')));
       });
       return h('div.its-c8-save', h('h3', 'Session save / load'),
-        h('div.row', h('label', 'Title ', titleInput), saveBtn), statusEl, list);
+        h('div.row', h('label', 'Title ', titleInput), saveBtn, otherBtn), statusEl, list);
     }
 
     function renderBody() {

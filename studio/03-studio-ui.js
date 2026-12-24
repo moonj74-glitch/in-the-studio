@@ -372,6 +372,27 @@
     if (d.prev && d.prev.focus && document.contains(d.prev)) d.prev.focus();
   };
 
+  // Put a session in the library. When it is full, the player picks what to remove, or cancels; nothing goes by itself.
+  // Resolves to true when the session is in the library. The caller still saves with S.persist().
+  S.keepSession = (sess) => new Promise((resolve) => {
+    const sl = S.slice;
+    if (S.save.addSession(sl, sess).ok) { resolve(true); return; }
+    let done = false;
+    const finish = (ok) => { if (done) return; done = true; ui.closeDialog(); resolve(ok); };
+    const rows = sl.sessions.map((s) => h('div.its-libitem', { dataset: { full: s.id } },
+      h('div', h('b', s.title), h('small', ' · ' + S.save.KIND_NAMES[s.kind] + ' · saved ' + new Date(s.updatedAt).toLocaleDateString())),
+      h('button.btn.small.danger', { type: 'button', 'aria-label': 'Remove “' + s.title + '” and save the new one', onclick: () => {
+        sl.sessions = sl.sessions.filter((x) => x.id !== s.id);
+        finish(S.save.addSession(sl, sess).ok);
+      } }, 'Remove this one')));
+    ui.dialog({ title: 'Your library is full',
+      body: h('div', { id: 'its-lib-full' }, h('p', 'It holds ' + S.save.MAX_SESSIONS + ' saved mixes and sessions. To save “' + sess.title + '”, choose one to remove. Nothing is removed unless you pick it.'),
+        h('div', { style: { maxHeight: '50vh', overflowY: 'auto' } }, rows)),
+      actions: [h('button.btn.primary', { type: 'button', id: 'its-lib-full-cancel', onclick: () => finish(false) }, 'Cancel, keep them all')],
+      onClose: () => finish(false) });
+  });
+  S.LIBRARY_FULL = 'Not saved: your library is full, and nothing was removed. Press save again to choose what to remove.';
+
   ui.figure = (look, wear) => S.host.renderFigure(look, wear || []);
   ui.portrait = (who, size) => {
     const p = S.PEOPLE[who];

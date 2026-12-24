@@ -53,7 +53,7 @@ jobs:
           export NODE_PATH="$RUNNER_TEMP/tools/node_modules"
           python3 -m http.server 8714 --bind 127.0.0.1 >/dev/null 2>&1 &
           sleep 2
-          for t in pagehide-lifecycle remount-recovery stale-tab smoke safety replays playthrough phase console8 effects-rack; do
+          for t in round5-highs pagehide-lifecycle remount-recovery stale-tab smoke safety replays playthrough phase console8 effects-rack; do
             echo "::group::$t"; node "tests/$t.js"; echo "::endgroup::"
           done
           for t in app layout scene; do

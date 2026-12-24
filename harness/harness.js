@@ -18,6 +18,7 @@
   H.profile = (params.get('profile') || 'A').replace(/[^A-Za-z0-9-]/g, '').slice(0, 20) || 'A';
   const KEY = 'itsh:' + H.profile + ':save';
   const PREV = 'itsh:' + H.profile + ':prev';
+  const DAMAGED = 'itsh:' + H.profile + ':damaged'; // the exact text of a save that could not be read (then -2, -3 ... never replaced)
   const PLACE = 'itsh:' + H.profile + ':place'; // where the player was, so a refresh or restart returns there
   H.TAB = Math.random().toString(36).slice(2, 10);
   // Test hooks: lets a tester (or the automated playthrough) simulate storage trouble.
@@ -25,6 +26,8 @@
 
   let env = null;         // the envelope this tab loaded / last wrote
   let stale = false;
+  let unreadable = null;  // the text of a stored save this build cannot read, found when the page opened
+  let unreadableTaken = false; // the player downloaded that text
   // A stale tab never gets another chance to save, so its message must say how to keep the change instead.
   const STALE = { ok: false, stale: true, reason: 'this tab is out of date — newer progress was saved in another tab',
     help: 'Use “Download this tab’s version” at the top of the page to keep it.' };
@@ -35,12 +38,24 @@
   // ---------------------------------------------------------------------------
   const ls = () => { try { return globalThis.localStorage; } catch (e) { return null; } };
   const readRaw = (k) => { const s = ls(); if (!s) return null; try { return s.getItem(k); } catch (e) { return null; } };
-  const parseEnv = (raw) => { if (!raw) return null; try { const e = JSON.parse(raw); return e && e.format === H.FORMAT ? e : null; } catch (e) { return null; } };
+  const parseEnv = (raw) => { if (!raw) return null; try { const e = JSON.parse(raw); return e && e.format === H.FORMAT && Number.isInteger(e.rev) && e.data && typeof e.data === 'object' && e.data.character ? e : null; } catch (e) { return null; } };
   function rawWrite(k, v) {
     if (test.failWrites > 0) { test.failWrites--; const e = new Error('The quota has been exceeded.'); e.name = 'QuotaExceededError'; throw e; }
     let val = v;
     if (test.corruptNextWrite && k === KEY) { test.corruptNextWrite = false; val = v.slice(0, Math.floor(v.length / 2)); }
     ls().setItem(k, val);
+  }
+  // Keep the exact text of a save that cannot be read before anything is written over it. Never replaces an earlier copy.
+  function keepAside(raw) {
+    for (let n = 1; n < 50; n++) {
+      const k = n === 1 ? DAMAGED : DAMAGED + '-' + n;
+      const there = readRaw(k);
+      if (there === raw) return true;
+      if (there !== null) continue;
+      try { rawWrite(k, raw); } catch (e) { return false; }
+      return readRaw(k) === raw;
+    }
+    return false;
   }
   // Write a new envelope. Refuses when another tab has saved newer progress.
   H.write = (data, opts) => {
@@ -51,10 +66,13 @@
     const stored = parseEnv(storedRaw);
     const myRev = env ? env.rev : 0;
     if (stored && stored.rev !== myRev) { markStale(); return STALE; }
+    if (storedRaw && !stored && !(unreadableTaken && storedRaw === unreadable) && !keepAside(storedRaw)) {
+      return { ok: false, unreadable: true, reason: 'the save already here can’t be read, and there was no room to keep a copy of it, so it was not written over. Download it first' };
+    }
     const next = { format: H.FORMAT, fv: H.FV, rev: (stored ? stored.rev : 0) + 1, savedAt: Date.now(), tab: H.TAB, kind: (opts && opts.kind) || 'save', data };
     const text = JSON.stringify(next);
     try {
-      if (storedRaw && opts && opts.keepPrev) rawWrite(PREV, storedRaw);
+      if (stored && opts && opts.keepPrev) rawWrite(PREV, storedRaw); // only a save that can be read is worth recovering
       rawWrite(KEY, text);
     } catch (e) {
       return { ok: false, reason: e && e.name === 'QuotaExceededError' ? 'browser storage is full' : 'storage refused the write (' + (e && e.message) + ')' };
@@ -234,7 +252,9 @@
   // ---------------------------------------------------------------------------
   const app = () => document.getElementById('h-app');
   function boot() {
-    env = parseEnv(readRaw(KEY));
+    const raw = readRaw(KEY);
+    env = parseEnv(raw);
+    unreadable = raw && !env ? raw : null;
     const pl = document.getElementById('h-profile'); if (pl) pl.textContent = H.profile === 'A' ? '' : 'Profile ' + H.profile;
     if (!env) { showCreate(); return; }
     applyPrefs();
@@ -274,8 +294,14 @@
   function showCreate() {
     if (RC.studio.unmount) RC.studio.unmount();
     const el = clear(app());
+    const goodPrev = unreadable ? parseEnv(readRaw(PREV)) : null;
     el.appendChild(h('main.h-home',
       h('header.h-hero', h('p.h-logo', h('span', 'IN THE'), h('span', 'STUDIO')), h('p.h-tag', 'Become a recording engineer. Patch the cables, place the mics, shape the sound, and make the record.')),
+      unreadable ? h('section.h-card.h-notsaved', { role: 'alert', id: 'h-unreadable' }, h('h2', 'There is a save here that can’t be read'),
+        h('p', 'It is damaged, or it came from a different version. It has not been changed. If you have a backup file, restore it below. If you start again, a copy of the damaged save is kept first.'),
+        h('div.h-row',
+          goodPrev ? h('button.btn.primary', { id: 'h-recover', type: 'button', onclick: recoverPrev }, '↶ Recover ' + goodPrev.data.character.name + ', saved ' + new Date(goodPrev.savedAt).toLocaleString()) : null,
+          h('button.btn', { id: 'h-take-unreadable', type: 'button', onclick: takeUnreadable }, '⬇ Download the damaged save'))) : null,
       h('section.h-card', h('h1', 'Make your engineer'),
         h('p', 'Pick a name and a look. You can change them any time from the home screen.'),
         characterForm({ name: '', look: {} }, (nm, look) => {
@@ -283,7 +309,16 @@
           if (!r.ok) { alertBox('Could not save your engineer: ' + r.reason); return; }
           showMap();
         }, 'Start', h('button.btn', { id: 'h-restore-empty', onclick: () => pickRestore() }, 'Restore from a backup instead')))));
-    const n = document.getElementById('h-name'); if (n) n.focus();
+    // With a damaged save, start at that notice: focusing the name box would scroll past it on a phone.
+    const n = unreadable ? el.querySelector('#h-unreadable button') : document.getElementById('h-name'); if (n) n.focus();
+  }
+
+  // The damaged text exactly as stored, for safekeeping. It is not a backup file and cannot be restored here.
+  function takeUnreadable() {
+    const a = h('a', { href: URL.createObjectURL(new Blob([unreadable], { type: 'text/plain' })), download: 'In the Studio - damaged save - ' + new Date().toISOString().slice(0, 10) + '.txt' });
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    unreadableTaken = true;
+    toast('Downloaded the damaged save. Keep the file; nothing here was changed.');
   }
 
   function showEditCharacter() {
@@ -454,8 +489,14 @@
   function downloadBackup() {
     const fresh = parseEnv(readRaw(KEY));
     if (!fresh) { toast('Nothing saved yet.'); return; }
-    saveFile(fresh.data, 'In the Studio test backup');
-    toast('Backup downloaded. It includes your character, songs, city progress and all your studio work.');
+    // A studio change that storage refused is only in this tab. Put it in the file too, unless newer progress from another tab is stored.
+    const kept = !stale && env && fresh.rev === env.rev ? S.unsavedFor(host()) : null;
+    const data = clone(fresh.data);
+    if (kept) data.venues = Object.assign({}, data.venues, { studio: clone(kept.snapshot) });
+    saveFile(data, 'In the Studio test backup');
+    const missing = !kept && env && S.unsavedFor(host());
+    toast(missing ? 'Backup downloaded, without this tab’s last studio change. Use “Download this tab’s version” to keep that.'
+      : 'Backup downloaded. It includes your character, songs, city progress and all your studio work' + (kept ? ', and the change that is not saved yet.' : '.'));
   }
   // What this tab has, unsaved studio change included, as an ordinary backup file. Storage is not touched.
   H.downloadThisTab = () => {
@@ -516,7 +557,7 @@
     if (!prev) { toast('No previous save to recover.'); return; }
     const curRaw = readRaw(KEY);
     const res = H.write(prev.data, { keepPrev: false, kind: 'recover' });
-    if (res.ok) { generation++; try { ls().setItem(PREV, curRaw); } catch (e) { /* the recovered save is in place either way */ } showMap(); toast('Recovered the save from before the restore. (The restored one is now the recoverable copy.)'); }
+    if (res.ok) { generation++; const readable = Boolean(parseEnv(curRaw)); if (readable) { try { ls().setItem(PREV, curRaw); } catch (e) { /* the recovered save is in place either way */ } } showMap(); toast(readable ? 'Recovered the save from before the restore. (The restored one is now the recoverable copy.)' : 'Recovered your earlier save. A copy of the damaged one was kept.'); }
     else toast('Could not recover: ' + res.reason, 'warn');
   }
 
