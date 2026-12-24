@@ -86,8 +86,13 @@
     }
     const back = readRaw(KEY);
     if (back !== text) {
-      try { if (storedRaw) s.setItem(KEY, storedRaw); } catch (e) { /* leave it */ }
-      return { ok: false, reason: 'storage did not confirm the write (read-back mismatch); the previous save was put back' };
+      const theirs = parseEnv(back);
+      if (theirs && theirs.tab !== H.TAB) { markStale(); return STALE; } // another tab saved in between: that save stays
+      // Put back what was there (nothing, for a first save), then look again: the message says only what is true.
+      try { if (storedRaw !== null) s.setItem(KEY, storedRaw); else s.removeItem(KEY); } catch (e) { /* looked at next */ }
+      const why = 'storage did not confirm the write (read-back mismatch)';
+      if (readRaw(KEY) !== storedRaw) return { ok: false, reason: why + ', and ' + (storedRaw !== null ? 'the previous save could not be put back' : 'the broken piece could not be removed') + '. Keep this page open and download a backup now' };
+      return { ok: false, reason: why + (storedRaw !== null ? '; the previous save was put back' : '; nothing was saved') };
     }
     env = next;
     askPersist();
