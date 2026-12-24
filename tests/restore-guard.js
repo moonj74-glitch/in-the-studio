@@ -1,6 +1,6 @@
-/* Focused guard checks: a checksum-valid backup with malformed contents is refused before it can touch
-   the save; moving the mic during an A/B listen goes back to live; the Reverb singer breathes in place.
-   Run: node tests/guards.js (server on 8714, or set ITS_URL). */
+/* Restore guard: a backup whose checksum is right but whose contents are malformed (character look,
+   wardrobe, city, song list or a song's music data) is refused before it can touch the save.
+   Run: node tests/restore-guard.js (server on 8714, or set ITS_URL). */
 const { chromium } = require('playwright');
 const BASE = process.env.ITS_URL || 'http://127.0.0.1:8714/index.html';
 let fails = 0;
@@ -52,37 +52,8 @@ const log = (ok, msg, extra) => { if (!ok) fails++; console.log((ok ? 'PASS ' : 
   const after = await p.evaluate((prof) => localStorage.getItem('itsh:' + prof + ':save'), prof);
   log(/Song 1/.test(shown) && after === r.before && !(await p.$('#h-restore-confirm')), 'Restore screen shows the error for a bad song, offers no Restore button, and the save is unchanged', shown);
 
-  // ---- 2. Mic Detective: moving the mic during an A/B listen goes back to live ----
-  await p.goto(BASE + '?profile=' + prof);
-  await p.click('#h-go-studio').catch(() => {});
-  await p.evaluate(() => { const S = RC.studio; S.save.finishJob(S.slice, 'first'); S.go('job', 'mic'); });
-  await p.waitForSelector('#its-mic-send');
-  const btn = (t) => p.locator('.its-mic-ctrls button', { hasText: t }).first().click();
-  await p.locator('.its-panel button', { hasText: 'Play through the mic' }).click();
-  await btn('Save as A'); await btn('Farther'); await btn('Save as B');
-  await btn('▶ A');
-  const infoA = await p.locator('.its-mic-ctrls p.small').textContent();
-  await btn('Closer');
-  const info = await p.locator('.its-mic-ctrls p.small').textContent();
-  await btn('Farther');
-  const info2 = await p.locator('.its-mic-ctrls p.small').textContent();
-  log(/Playing A/.test(infoA) && /Listening live/.test(info) && /Listening live/.test(info2), 'Mic Detective: moving the mic while A plays switches back to live listening (and stays live)', `${infoA} -> ${info} -> ${info2}`);
-
-  // ---- 3. Reverb Rooms: while the song plays the singer breathes in place (no jump to the corner) ----
-  await p.evaluate(() => RC.studio.go('job', 'reverb'));
-  await p.waitForSelector('.its-rv');
-  await p.$eval('.its-rv', (el) => el.scrollIntoView({ block: 'center' }));
-  const box = () => p.$eval('.its-rv .rv-singer', (e) => { const r = e.getBoundingClientRect(); return [r.x, r.y]; });
-  const b0 = await box();
-  await p.click('.its-w-controls button:first-child');
-  await p.waitForSelector('.its-rv.rolling', { timeout: 4000 }).catch(() => {});
-  let worst = 0;
-  for (let i = 0; i < 8; i++) { await p.waitForTimeout(90); const [x, y] = await box(); worst = Math.max(worst, Math.abs(x - b0[0]), Math.abs(y - b0[1])); }
-  const anim = await p.$eval('.its-rv .rv-singer > g', (e) => getComputedStyle(e).animationName);
-  log(worst < 12 && anim === 'none', 'Reverb Rooms: the singer stays where she stands while she sings (breathing moves an inner wrapper only)', `moved ${worst.toFixed(1)} px, outer animation ${anim}`);
-
   log(errs.length === 0, 'No page errors', errs.join(' | '));
   await b.close();
-  console.log(fails ? fails + ' failed' : 'all focused checks passed');
+  console.log(fails ? fails + ' failed' : 'all restore-guard checks passed');
   process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -440,7 +440,6 @@ async function open(p, prof, variant) {
   await p.click('#its-rev-send'); await p.click('#its-benny');
   log(im[0] <= 0.9 && im[1] >= 0.05 && im[1] <= 0.3 && await met(p, 'intimate') && /small booth/.test(await rvKind(p)) && /Wrap the session/.test(await p.textContent('.its-w-benny')), 'Brief 1: a small booth with the chair close is intimate; Benny says wrap', `decay ${im[0]} mix ${im[1]}`);
   const sgx = await p.$eval('.its-rv .rv-singer', (e) => Number(e.getAttribute('transform').match(/translate\(([\d.]+)/)[1]));
-  await sleep(1000); // the singer's cheer animation moves its box; grab it once it settles
   await rvDrag(p, '.rv-singer .fig-body, .rv-singer g', sgx + 30);
   const pd = await val(p, 'predelay');
   log(pd >= 0.06 && pd <= 0.13, 'In a small booth, walking the singer a little gives a little pre-delay (no jump to the end)', `predelay ${pd}`);
