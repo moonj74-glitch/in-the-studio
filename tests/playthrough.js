@@ -102,8 +102,8 @@ async function newCtx(prof) {
     await page.click(`[data-listen="${broken}"]`);
     await page.click(`[data-mark="${broken}"]`);
     await page.click(`[data-fix="${{ in: 'cable', ch: 'mute', out: 'route' }[broken]}"]`);
-    await sleep(900);
-    const flowing = await lightOn(page, 'out');
+    let flowing = false; // the drum loop has a gap: look for up to 3 s, not once
+    for (let i = 0; i < 20 && !flowing; i++) { await sleep(150); flowing = await lightOn(page, 'out'); }
     log(await met(page, 'r' + r) && flowing, `Where's the Sound? round ${r}: meters located the ${broken === 'in' ? 'disconnected input' : broken === 'ch' ? 'muted channel' : 'misrouted output'} and it was fixed`, JSON.stringify(lit));
     if (r < 3) await clickText(page, 'Next channel');
   }
@@ -303,7 +303,7 @@ async function newCtx(prof) {
 
   // ---------------------------------------------------------------- GOLDEN EARS
   await page.evaluate(() => RC.studio.go('golden'));
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 7; i++) { // all seven: they are shuffled, and the Squeeze Egg needs the “compressed” one
     await page.click('#its-golden-a'); await sleep(250); await page.click('#its-golden-b'); await sleep(250);
     await page.click('#its-golden-show');
     const which = (await page.textContent('.its-golden .small.its-muted')).match(/Visual help: (A|B)/)[1];
@@ -311,7 +311,7 @@ async function newCtx(prof) {
     await page.click('#its-golden-next');
   }
   const score = await page.textContent('.its-score');
-  log(/Right answers: 5 of 5/.test(score) && /pin earned/.test(score), 'Golden Ears: 5 answered using "Show me" visual help; pin earned', score);
+  log(/Right answers: 7 of 7/.test(score) && /pin earned/.test(score), 'Golden Ears: all 7 answered using "Show me" visual help; pin earned', score);
 
   // ---------------------------------------------------------------- LOUNGE
   await page.evaluate(() => RC.studio.go('lounge'));

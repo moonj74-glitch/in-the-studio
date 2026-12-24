@@ -58,8 +58,9 @@ const errs = [];
   log(L.src && !L.in && await stageHas(p, 'unplugged'), 'Round 2: only the Source light is on and the plug hangs out of the wall box', JSON.stringify(L));
   await p.click('[data-scenefix="cable"]'); await sleep(900);
   log(await at(p, 'in') && (await lights(p)).out, 'Tapping the hanging plug walks the engineer to the input and plugs it in');
-  await p.click('[data-scenefix="mute"]'); await sleep(900);
-  L = await lights(p);
+  await p.click('[data-scenefix="mute"]');
+  // the light holds for a moment after the last sound, so wait for it (up to 3 s) rather than look once
+  for (let i = 0; i < 20; i++) { await sleep(150); L = await lights(p); if (L.in && !L.ch) break; }
   log(/You muted the channel/.test(await fb(p)) && L.in && !L.ch && await at(p, 'ch'), 'Muting a working channel is allowed and explained: the input still has sound, the channel goes dark', JSON.stringify(L));
   await p.click('[data-scenefix="mute"]'); await p.click('#its-st-in'); await p.click('[data-mark="in"]');
   log(await met(p, 'r2'), 'Unmute, then tag the input: round 2 complete');

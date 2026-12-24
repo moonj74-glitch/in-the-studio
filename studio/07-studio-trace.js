@@ -182,7 +182,7 @@
       const taps = p.playing && p.graph && p.graph.taps;
       STAGES.forEach((k) => {
         const db = taps ? taps[k]() : -90;
-        if (db > -50) held[k] = now + 450; // hold so sparse drum hits don't flicker the light
+        if (db > -50) held[k] = now + 750; // hold so sparse drum hits, and the drum loop's own gap (up to about 0.7 s), don't flicker the light
         lit[k] = now < (held[k] || 0);
         ledGroups[k].classList.toggle('on', lit[k]);
         stageSvg.classList.toggle('sig-' + k, lit[k]);
