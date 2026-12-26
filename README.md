@@ -1,4 +1,4 @@
-# In the Studio 0.11.4-draft
+# In the Studio 0.11.5-draft
 
 **In the Studio** is a recording-engineer game. It is a complete standalone app with no Riff City dependency. You make an engineer, then work through thirteen studio jobs — plus a bonus phase job — across five rooms, collect gear and Sound Eggs, and save your own mixes. It runs entirely in the browser, works offline once opened from a local address, and can be installed as an app.
 
@@ -32,6 +32,17 @@ Use headphones or decent speakers. Every sound is synthesized locally. Nothing u
 4. Press **▶ Roll the take**, then walk to the recorder, the booth and the patch wall.
 
 Benny's hint button is on the right. All other jobs unlock once you finish the first one, and the lobby's **Up next** card suggests a good order.
+
+## New in 0.11.5-draft (2026-12-26)
+
+The repairs from the code check of December 26 (Claude, Opus 5.6, claude-opus-5-6). The save format is unchanged; to go back, use 0.10.1 as before.
+
+- Saves: a restore or reset that fails keeps the save you could still recover. A studio reset is no longer undone by a change that was waiting to be saved. In Free Mix, what is changed after a save stays out of the library until it is saved again, and Play uses it. A compressor threshold or attack of 0 stays 0. Visual help is saved when it is switched.
+- Sound: the saved listening volume is used even when sound was started on the home screen. Every 5 ms step of the reverb pre-delay is heard. On the 8-track console a source changed while playing joins in time, and a slow import never lands on a track that was given something else.
+- Jobs: the Finale no longer accepts a mix with the vocal muted, and a tap on its mic never moves the stand. The Compression Coach's last comparison is of the finished settings, and an old measurement is not used for newer ones. Rocco and Nell no longer praise a sound they just refused. In Phase and Polarity, flipping first and then pressing Play counts. In Make Some Room a second finger neither moves nor ends a drag.
+- Smaller: menus and switches keep the keyboard after use (console, Lounge, Where's the Sound?); arrowing past a decoration leaves it in place; removing the mix that is playing stops it; a double tap saves one copy; the home song button says Play again after Stop; on a Windows PC without Python the starter opens the game directly (not tried on such a PC).
+
+Test: `node tests/paid-check.js` (23 checks; all fail on 0.11.4-draft). Nothing was listened to.
 
 ## New in 0.11.4-draft (2026-12-26)
 

@@ -136,7 +136,9 @@
         ch: ['🎚 The channel strip', 'The desk channel: a preamp, a MUTE button and a fader. A muted channel still gets sound at its input.'],
         out: ['🔀 The output switch', 'Sends the channel to the recorder, or to Bus 3, a spare output nobody is recording.'],
       }[k];
+      const onFix = panel.contains(document.activeElement) && document.activeElement.dataset.fix;
       S.clear(panel).append(h('h3', what[0]), h('p.small', what[1]), h('div.row', listenB, tagB, fixB), meterFor(k), fb);
+      if (onFix && fixB) fixB.focus({ preventScroll: true }); // keep the keyboard on the switch just used
     }
     function goTo(k, focusPanel) {
       at = k;

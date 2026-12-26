@@ -146,7 +146,7 @@
     mounted = true;
     // Make sure the wardrobe holds every studio wearable this save owns (idempotent).
     S.save.owned(S.slice, 'wearable').forEach((id) => host.wardrobe.grant(id, S.REWARDS[id]));
-    A.listenVolume = S.slice.settings.listenVolume;
+    A.setListenVolume(S.slice.settings.listenVolume); // the sound engine may be running already, from the home screen
     A.sfxOn = S.slice.settings.sfx !== false;
     root = el;
     clear(root);
@@ -862,6 +862,7 @@
     const assistFns = new Set();
     const assist = ui.check('Visual help (shows target zones and extra meters — same rewards)', sl.settings.assist, (on) => {
       sl.settings.assist = on; root.classList.toggle('assist', on); assistFns.forEach((fn) => fn(on));
+      S.persist();
     });
     // On phones the checklist folds into a one-line bar (open on the very first job), and a floating
     // Wrap button appears when everything is met. On wider screens it is always open beside the job.

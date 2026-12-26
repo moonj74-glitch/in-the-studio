@@ -477,7 +477,7 @@
       input.connect(dry); dry.connect(out); wet.connect(out);
       const set = (q) => {
         p = Object.assign({}, p, q);
-        const k = [p.decay, p.predelay, p.damp].map((x) => Number(x).toFixed(2)).join('|');
+        const k = [Number(p.decay).toFixed(2), Number(p.predelay).toFixed(3), Number(p.damp).toFixed(2)].join('|'); // pre-delay moves in 5 ms steps
         if (k !== key) {
           key = k;
           if (conv) { input.disconnect(conv); conv.disconnect(); }

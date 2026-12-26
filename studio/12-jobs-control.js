@@ -259,6 +259,7 @@
       const DUR = A.data('uneven', 44100, A.lib.uneven).length / 44100;
       let stage = 1;
       const heard = { on: false, off: false };
+      let compared = null; // what has been heard of the finished settings; starts again when they stop fitting
       let measured = null;
       const build = (opts) => (ctx, t0) => {
         const s = A.src(ctx, 'uneven', A.lib.uneven, t0, { loop: !(opts && opts.once) });
@@ -327,8 +328,13 @@
         }
         checkCompare();
       }
-      function checkCompare() { if (api.met('shape') && heard.on && heard.off) api.goal('compare'); }
-      const remeasure = () => { setMeasuring(true); clearTimeout(measureTimer); measureTimer = setTimeout(measure, 250); };
+      function checkCompare() {
+        if (!api.met('shape')) { compared = null; return; }
+        if (!compared) compared = { on: false, off: false };
+        if (p.playing) compared[st.bypass ? 'off' : 'on'] = true;
+        if (compared.on && compared.off) api.goal('compare');
+      }
+      const remeasure = () => { seq++; setMeasuring(true); clearTimeout(measureTimer); measureTimer = setTimeout(measure, 250); };
       const upd = (k) => (v) => { st[k] = v; if (p.graph && p.graph.set) p.graph.set({ [k]: v }); remeasure(); drawPic(); };
       const thr = ui.slider({ key: 'threshold', label: 'Threshold', min: -50, max: 0, step: 1, value: st.threshold, fmt: (v) => v + ' dB', onInput: upd('threshold'), zone: [-38, -18] });
       const rat = ui.slider({ key: 'ratio', label: 'Ratio', min: 1, max: 20, step: 0.5, value: st.ratio, fmt: (v) => v + ':1', onInput: upd('ratio'), zone: [2.5, 8] });
@@ -510,7 +516,7 @@
       const react = () => { const v = verdict(); if (v !== was && LINES[v]) say((STAGE1.includes(was) && !STAGE1.includes(v) ? LINES.even() + ' ' : '') + LINES[v]()); was = v; };
       // ---------- Benny points at the next useful thing ----------
       const reading = (fn) => () => (p.playing && p.graph && p.graph[fn] ? p.graph[fn]() : -90);
-      const playBtn = ui.playBtn('Play the take (loops)', p, build(), { onPlay: () => { heard[st.bypass ? 'off' : 'on'] = true; if (heard.on && heard.off) api.goal('listen'); } });
+      const playBtn = ui.playBtn('Play the take (loops)', p, build(), { onPlay: () => { heard[st.bypass ? 'off' : 'on'] = true; if (heard.on && heard.off) api.goal('listen'); checkCompare(); } });
       const bennyBox = h('div.its-w-benny', { 'aria-live': 'polite' });
       const WHERE = { threshold: () => [270, Y(st.threshold)], ratio: () => [LEV.x, levY()], attack: () => [cx(CU.w0 + st.attack), 98], release: () => [cx(CU.w1 + st.release), 98] };
       const tip = () => {
@@ -742,19 +748,19 @@
         if (drag || (!prt && !hd)) return; // one drag at a time: a second finger can't take over
         if (prt && prt.dataset.ch !== sel) select(prt.dataset.ch);
         const q = toSvg(e);
-        drag = hd ? { kind: 'eq', y0: e.clientY, g0: mix.channels[sel].eqGain } : { kind: 'part', dx: q.x - px(mix.channels[sel].pan), dy: q.y - py(mix.channels[sel].gain) };
+        drag = hd ? { id: e.pointerId, kind: 'eq', y0: e.clientY, g0: mix.channels[sel].eqGain } : { id: e.pointerId, kind: 'part', dx: q.x - px(mix.channels[sel].pan), dy: q.y - py(mix.channels[sel].gain) };
         stage.classList.add('dragging');
         try { stage.setPointerCapture(e.pointerId); } catch (err) { /* capture is optional */ }
         e.preventDefault();
       });
       stage.addEventListener('pointermove', (e) => {
-        if (!drag) return;
+        if (!drag || e.pointerId !== drag.id) return;
         const q = toSvg(e);
         if (drag.kind === 'eq') { setKey(sel + '.eqGain', clamp(drag.g0 + Math.round((drag.y0 - e.clientY) / 6), -12, 9)); return; } // 6 screen px per dB on any screen size
         setKey(sel + '.pan', clamp(Math.round((q.x - drag.dx - 450) / 300 * 20) / 20, -1, 1));
         setKey(sel + '.gain', clamp(Math.round(((200 - (q.y - drag.dy)) / 140 * 33 - 24) * 2) / 2, -24, 9));
       });
-      const endDrag = () => { drag = null; stage.classList.remove('dragging'); if (held) { say(held); held = null; } };
+      const endDrag = (e) => { if (!drag || (e && e.pointerId !== drag.id)) return; drag = null; stage.classList.remove('dragging'); if (held) { say(held); held = null; } };
       stage.addEventListener('pointercancel', endDrag);
       window.addEventListener('pointerup', endDrag); // also when the button is released outside the picture
       ui.onLeave(() => window.removeEventListener('pointerup', endDrag));

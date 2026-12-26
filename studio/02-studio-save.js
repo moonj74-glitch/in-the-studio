@@ -234,7 +234,8 @@
     }
     if (isObj(m.reverb)) out.reverb = { decay: clamp(+m.reverb.decay || 1.2, 0.2, 8), predelay: clamp(+m.reverb.predelay || 0, 0, 0.2), damp: clamp(+m.reverb.damp || 0, 0, 1) };
     if (isObj(m.echo)) out.echo = { time: clamp(+m.echo.time || 0.35, 0.03, 1.5), feedback: clamp(+m.echo.feedback || 0, 0, 0.9) };
-    if (isObj(m.comp)) out.comp = { threshold: clamp(+m.comp.threshold || -20, -60, 0), ratio: clamp(+m.comp.ratio || 2, 1, 20), attack: clamp(+m.comp.attack || 0.01, 0, 1), release: clamp(+m.comp.release || 0.2, 0.01, 1) };
+    const set = (v, other) => (v !== null && v !== '' && Number.isFinite(+v) ? +v : other); // 0 is a setting, not a missing one
+    if (isObj(m.comp)) out.comp = { threshold: clamp(set(m.comp.threshold, -20), -60, 0), ratio: clamp(+m.comp.ratio || 2, 1, 20), attack: clamp(set(m.comp.attack, 0.01), 0, 1), release: clamp(+m.comp.release || 0.2, 0.01, 1) };
     out.master = clamp(+m.master || 0, -24, 6);
     return out;
   };
@@ -243,9 +244,9 @@
   save.MAX_SESSIONS = MAX_SESSIONS;
   save.addSession = (slice, sess) => {
     const i = slice.sessions.findIndex((x) => x.id === sess.id);
-    if (i >= 0) { slice.sessions[i] = sess; return { ok: true, updated: true }; }
+    if (i >= 0) { slice.sessions[i] = clone(sess); return { ok: true, updated: true }; } // a copy: what is changed on screen later is not in the library until it is saved again
     if (slice.sessions.length >= MAX_SESSIONS) return { ok: false, full: true };
-    slice.sessions.unshift(sess);
+    slice.sessions.unshift(clone(sess));
     return { ok: true, updated: false };
   };
   save.KIND_NAMES = { 'city-copy': 'session version of a city song', finale: 'Session Finale mix', freemix: 'free mix', console8: '8-track console session' };

@@ -479,7 +479,7 @@
       // ---------- Benny points at the next useful thing ----------
       const playBtn = ui.playBtn('Play with echo', p, build('echo'), { onPlay: () => { played.echo = true; api.goal('try'); if (played.rev) api.goal('contrast'); } });
       const revBtn = h('button.btn.listen', { type: 'button', id: 'its-echo-vs-reverb', onclick: () => { p.play(build('reverb')); played.rev = true; if (played.echo) api.goal('contrast'); fb.textContent = 'That\'s a reverb tail: a smooth wash, no separate repeats. Now play it with echo again.'; say('Hear that? One big smear. No repeats at all.'); } }, '▶ Same phrase as a reverb tail');
-      const sendBtn = h('button.btn.primary', { type: 'button', id: 'its-echo-send', onclick: () => { send(); say(api.met('answer') ? LINES[slap ? 'slap' : 'ok'] : 'Not yet. ' + LINES[verdict()]); } }, 'Send these echoes to Rocco');
+      const sendBtn = h('button.btn.primary', { type: 'button', id: 'its-echo-send', onclick: () => { send(); const v = verdict(); say(v === 'ok' || v === 'slap' ? LINES[v] : 'Not yet. ' + LINES[v]); } }, 'Send these echoes to Rocco');
       const bennyBox = h('div.its-w-benny', { 'aria-live': 'polite' });
       const tip = () => {
         if (!api.met('try')) return { btn: playBtn, text: 'Press Play with echo. Watch the dots fly to the cliff and back: each one is a repeat.' };
@@ -722,7 +722,7 @@
 
       // ---------- Benny points at the next useful thing ----------
       const playBtn = ui.playBtn('Play (loops)', p, build, { onPlay: () => { heard[st.bypass ? 'off' : 'on'] = true; if (heard.on && heard.off) api.goal('sweep'); } });
-      const sendBtn = h('button.btn.primary', { type: 'button', id: 'its-fl-send', onclick: () => { send(); say(api.met(brief) ? FLB[brief].yes : 'Not quite. ' + FLB[brief].miss(st)); } }, 'Send this flange for the current brief');
+      const sendBtn = h('button.btn.primary', { type: 'button', id: 'its-fl-send', onclick: () => { send(); say(FLB[brief].ok(st) ? FLB[brief].yes : 'Not quite. ' + FLB[brief].miss(st)); } }, 'Send this flange for the current brief');
       const bennyBox = h('div.its-w-benny', { 'aria-live': 'polite' });
       const WHERE = { depth: () => [Number(q('.fl-peak').getAttribute('transform').match(/translate\(([\d.]+)/)[1]), SKY.mid - st.depth * SKY.amp], rate: () => [THR.x, rateY()], feedback: () => [AB.x, fbY()] };
       const tip = () => {

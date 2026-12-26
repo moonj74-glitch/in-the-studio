@@ -176,7 +176,14 @@
       flipBtn.addEventListener('click', flip);
 
       const playBtn = ui.playBtn('Play the two-mic sum (loops)', p, build, {
-        onPlay: () => { fb.textContent = 'Two mics on Juniper, summed to the monitor. Listen to the full vocal.'; },
+        onPlay: () => {
+          if (st.polarity === 1) { fb.textContent = 'Two mics on Juniper, summed to the monitor. Listen to the full vocal.'; return; }
+          // flipped before Play was pressed, as the page suggests: this is the moment it is heard
+          st.heardFlip = true;
+          fb.textContent = 'Listen — the vocal is thin. Mic B is still playing (its meter proves it); the two copies are cancelling in the sum.';
+          clearTimeout(measureTimer);
+          measureTimer = setTimeout(runMeasure, 250);
+        },
       });
 
       // Goal 1 completes on a measured live level at the sum, not on the click.

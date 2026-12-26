@@ -129,12 +129,28 @@
     const renderDecor = () => {
       S.clear(decorBox);
       const owned = save.owned(sl, 'decor');
-      const roomPic = h('div.its-lounge-room', S.LOUNGE_SPOTS.map((spot) => h('div.its-spot', { dataset: { spot } }, sl.decor[spot] ? h('span', { title: S.REWARDS[sl.decor[spot]].name }, DECOR_ICON[sl.decor[spot]] || '★', h('small', S.REWARDS[sl.decor[spot]].name)) : h('small.its-muted', spot.replace('-', ' ')))));
+      const spots = () => S.LOUNGE_SPOTS.map((spot) => h('div.its-spot', { dataset: { spot } }, sl.decor[spot] ? h('span', { title: S.REWARDS[sl.decor[spot]].name }, DECOR_ICON[sl.decor[spot]] || '★', h('small', S.REWARDS[sl.decor[spot]].name)) : h('small.its-muted', spot.replace('-', ' '))));
+      const roomPic = h('div.its-lounge-room', spots());
+      const menus = {};
+      // On a closed menu the arrow keys choose every decoration they pass. While one menu is in use, each choice starts
+      // again from the room as it was, so a decoration that was only passed by goes back to its place. The menus stay
+      // on the page, so the keyboard keeps its place too.
+      let before = null;
+      const show = () => { S.clear(roomPic).append(...spots()); Object.keys(menus).forEach((k) => { menus[k].value = sl.decor[k] || ''; }); };
       decorBox.append(roomPic,
         owned.length ? h('div.its-spot-ctrls', S.LOUNGE_SPOTS.map((spot) => {
           const sel = h('select', { 'aria-label': 'Decoration for ' + spot.replace('-', ' '), dataset: { spot } }, h('option', { value: '' }, '— empty —'), owned.map((id) => h('option', { value: id }, S.REWARDS[id].name)));
           sel.value = sl.decor[spot] || '';
-          sel.addEventListener('change', () => { Object.keys(sl.decor).forEach((k) => { if (sl.decor[k] === sel.value) delete sl.decor[k]; }); if (sel.value) sl.decor[spot] = sel.value; else delete sl.decor[spot]; S.persist(); renderDecor(); });
+          menus[spot] = sel;
+          sel.addEventListener('focus', () => { before = Object.assign({}, sl.decor); });
+          sel.addEventListener('blur', () => { before = null; });
+          sel.addEventListener('change', () => {
+            const pick = sel.value; const room = Object.assign({}, before || sl.decor);
+            Object.keys(room).forEach((k) => { if (room[k] === pick) delete room[k]; });
+            if (pick) room[spot] = pick; else delete room[spot];
+            Object.keys(sl.decor).forEach((k) => { delete sl.decor[k]; }); Object.assign(sl.decor, room);
+            S.persist(); show();
+          });
           return h('label', spot.replace('-', ' ') + ' ', sel);
         })) : h('p.its-muted', 'Finish jobs to earn decorations.'));
     };
@@ -156,7 +172,7 @@
     };
     function removeSession(s) {
       ui.dialog({ title: 'Remove “' + s.title + '”?', body: h('p', 'This removes the studio session version only. ' + (s.source ? 'The original city song “' + s.source.songTitle + '” is not affected.' : '')),
-        actions: [h('button.btn', { onclick: () => ui.closeDialog() }, 'Keep it'), h('button.btn.danger', { onclick: () => { sl.sessions = sl.sessions.filter((x) => x.id !== s.id); ui.closeDialog(); S.persist(); renderLib(); } }, 'Remove')] });
+        actions: [h('button.btn', { onclick: () => ui.closeDialog() }, 'Keep it'), h('button.btn.danger', { onclick: () => { p.stop(); sl.sessions = sl.sessions.filter((x) => x.id !== s.id); ui.closeDialog(); S.persist(); renderLib(); } }, 'Remove')] });
     }
     const coll = h('div.its-collection');
     const renderColl = () => {
@@ -412,7 +428,7 @@
         sess.song.bpm = v; checkOriginal();
         clearTimeout(tempoTimer); tempoTimer = setTimeout(() => { if (p.playing) play(); }, 350);
       } }) : null;
-      const play = () => p.play((ctx, t0) => Object.assign(S.mixer.sessionGraph(sess)(ctx, t0), { free: true }));
+      const play = () => p.play((ctx, t0) => Object.assign(S.mixer.sessionGraph(Object.assign({}, sess, { mix }))(ctx, t0), { free: true }));
       const title = h('input', { type: 'text', value: sess.title, maxlength: 60, 'aria-label': 'Session title', id: 'its-free-title' });
       const saveIt = async () => {
         sess.title = title.value.slice(0, 60) || 'Untitled session';

@@ -78,20 +78,25 @@
     }
     const next = { format: H.FORMAT, fv: H.FV, rev: (stored ? stored.rev : 0) + 1, savedAt: Date.now(), tab: H.TAB, kind: (opts && opts.kind) || 'save', data };
     const text = JSON.stringify(next);
+    // If this write fails, the save kept for "Recover" goes back to the one it was.
+    const oldPrev = readRaw(PREV);
+    const putPrevBack = () => { if (readRaw(PREV) === oldPrev) return; try { if (oldPrev !== null) s.setItem(PREV, oldPrev); else s.removeItem(PREV); } catch (e) { /* the save in use is untouched either way */ } };
     try {
       if (stored && opts && opts.keepPrev) rawWrite(PREV, storedRaw); // only a save that can be read is worth recovering
       rawWrite(KEY, text);
     } catch (e) {
+      putPrevBack();
       return { ok: false, reason: e && e.name === 'QuotaExceededError' ? 'browser storage is full' : 'storage refused the write (' + (e && e.message) + ')' };
     }
     const back = readRaw(KEY);
     if (back !== text) {
       const theirs = parseEnv(back);
-      if (theirs && theirs.tab !== H.TAB) { markStale(); return STALE; } // another tab saved in between: that save stays
+      if (theirs && theirs.tab !== H.TAB) { putPrevBack(); markStale(); return STALE; } // another tab saved in between: that save stays
       // Put back what was there (nothing, for a first save), then look again: the message says only what is true.
       try { if (storedRaw !== null) s.setItem(KEY, storedRaw); else s.removeItem(KEY); } catch (e) { /* looked at next */ }
       const why = 'storage did not confirm the write (read-back mismatch)';
       if (readRaw(KEY) !== storedRaw) return { ok: false, damaged: true, reason: why + ', and ' + (storedRaw !== null ? 'the previous save could not be put back' + (stored && opts && opts.keepPrev && readRaw(PREV) === storedRaw ? ', but a copy of it is kept: use "Recover the save from before the last restore"' : '') : 'the broken piece could not be removed') + '. Keep this page open and download a backup now' };
+      putPrevBack();
       return { ok: false, reason: why + (storedRaw !== null ? '; the previous save was put back' : '; nothing was saved') };
     }
     env = next;
@@ -358,7 +363,7 @@
     const A = S.audio;
     clearTimeout(songTimer);
     if (!songPlayer) songPlayer = A.player('home-song');
-    if (songPlayer.playing && btn.dataset.on === '1') { songPlayer.stop(); return; }
+    if (songPlayer.playing && btn.dataset.on === '1') { songPlayer.stop(); btn.dataset.on = '0'; btn.textContent = '▶ Play'; return; }
     document.querySelectorAll('.h-song button[data-on="1"]').forEach((b) => { b.dataset.on = '0'; b.textContent = '▶ Play'; });
     const stems = host().songs.stems(clone(song));
     songPlayer.play(S.mixer.graph(stems.list, S.mixer.defaultMix(stems.list.map((x) => x.name)), { len: stems.len }), { onEnd: () => { btn.dataset.on = '0'; btn.textContent = '▶ Play'; } });
@@ -645,6 +650,7 @@
     delete next.venues.studio;
     const res = H.write(next, { keepPrev: true, kind: 'reset-studio' });
     if (!res.ok) { dialog('Reset did not complete', h('p', { id: 'h-reset-error' }, (res.damaged ? '' : 'Nothing was changed: ') + res.reason + '.'), [h('button.btn.primary', { onclick: closeDialog }, 'OK')]); return; }
+    generation++; // a studio change still waiting to be saved belongs to the studio that was just reset
     env = parseEnv(readRaw(KEY));
     showMap();
     toast('Studio progress reset. Your engineer and songs are unchanged.', 'ok');

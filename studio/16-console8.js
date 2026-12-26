@@ -299,7 +299,7 @@
     split.connect(anL, 0); split.connect(anR, 1);
     if (A.sink) { anL.connect(A.sink); anR.connect(A.sink); }
     return {
-      ctx, bus, master, fade, sendRev, rack: rackLive, tracks, split, anL, anR,
+      ctx, t0, bus, master, fade, sendRev, rack: rackLive, tracks, split, anL, anR,
       readL: () => A.levelOf(anL),
       readR: () => A.levelOf(anR),
     };
@@ -386,21 +386,40 @@
       gate.connect(l.bus);
       gate.connect(rs);
       rs.connect(l.sendRev.input);
-      src.start();
+      // join where the other tracks are, so everything stays in sync
+      const now = ctx.currentTime;
+      src.start(Math.max(now, l.t0), Math.max(0, now - l.t0) % buf.duration);
       gate.gain.setTargetAtTime(1, ctx.currentTime, 0.015);
       l.tracks[i] = { src, strip, gate, rs };
     }, 90);
   }
 
+  // Everything is drawn again; the source menu in use keeps the keyboard.
+  function redrawAt(i) {
+    const on = document.activeElement;
+    const here = Boolean(on && on.dataset && on.dataset.srcsel === `track${i + 1}`);
+    rerender();
+    if (!here) return;
+    const again = document.querySelector(`[data-srcsel="track${i + 1}"]`);
+    if (again) again.focus({ preventScroll: true });
+  }
+
   function setSource(i, src) {
     state.tracks[i].source = src;
     if (live) swapSource(i);
-    rerender();
+    redrawAt(i);
   }
 
+  const importing = new WeakMap();
   async function importFile(i, file) {
     const ctx = A.start();
     if (!ctx) { ui.toast(A.failed || 'Audio could not start in this browser.', 'warn'); return; }
+    // Decoding takes a while. If another source, file or session is chosen for this track meanwhile, that choice stands.
+    const track = state.tracks[i];
+    const before = track.source;
+    const mine = {};
+    importing.set(track, mine);
+    const overtaken = () => state.tracks[i] !== track || track.source !== before || importing.get(track) !== mine;
     try {
       const ab = await file.arrayBuffer();
       // Callback form for older Safari; modern browsers also return a promise from
@@ -414,12 +433,14 @@
         try { ret = ctx.decodeAudioData(ab, ok, bad); } catch (e) { bad(e); return; }
         if (ret && typeof ret.then === 'function') ret.then(ok, bad);
       });
+      if (overtaken()) return;
       state.tracks[i].buffer = buf;
       state.tracks[i].source = { type: 'import', name: String(file.name || 'import').slice(0, 200) };
       ui.toast('Imported “' + file.name + '” on ' + TRACK_LABEL(i) + '.');
       if (live) swapSource(i);
       rerender();
     } catch (e) {
+      if (overtaken()) return;
       ui.toast('Could not decode “' + file.name + '” as audio — pick a different file (WAV, MP3, Ogg…).', 'warn');
     }
   }
@@ -560,7 +581,13 @@
     // asNew: always a separate session. Otherwise this saves over the session that is open, which the button names.
     const typedTitle = (input) => (input.value || '').trim().slice(0, 60) || 'Untitled console';
     const openOne = () => (editingId ? S.slice.sessions.find((x) => x.id === editingId) : null) || null;
+    let saving = false; // a double tap saves once
     async function saveSession(titleInput, asNew) {
+      if (saving) return;
+      saving = true;
+      try { await saveOnce(titleInput, asNew); } finally { saving = false; }
+    }
+    async function saveOnce(titleInput, asNew) {
       const title = typedTitle(titleInput);
       const payload = C8.serialize(state);
       const now = Date.now();

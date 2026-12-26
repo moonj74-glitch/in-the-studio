@@ -12,8 +12,9 @@
     const c = mix.channels;
     const v = c.vox; const g = c.gtr;
     const out = [];
-    const upFront = v.gain - g.gain >= 0 || Math.abs(v.pan - g.pan) >= 0.5 || (g.eqGain <= -3 && (g.eqFreq === 1000 || g.eqFreq === 2000));
-    out.push({ ok: upFront, text: upFront ? 'Voice up front: the vocal cuts through the guitar.' : 'Voice up front: the guitar is covering the vocal — use level, pan or EQ.' });
+    const heard = !v.mute && v.gain >= -15;
+    const upFront = heard && (v.gain - g.gain >= 0 || Math.abs(v.pan - g.pan) >= 0.5 || (g.eqGain <= -3 && (g.eqFreq === 1000 || g.eqFreq === 2000)));
+    out.push({ ok: upFront, text: upFront ? 'Voice up front: the vocal cuts through the guitar.' : !heard ? 'Voice up front: the vocal is muted or very quiet.' : 'Voice up front: the guitar is covering the vocal — use level, pan or EQ.' });
     const space = v.rev > 0.05 || v.echo > 0.05;
     const drowned = v.rev > 0.6 || (v.echo > 0.5 && mix.echo.feedback > 0.6);
     out.push({ ok: space && !drowned, text: !space ? 'A bit of space: send some reverb or echo to the vocal.' : drowned ? 'A bit of space: that\'s a lot — the vocal is getting washed out.' : 'A bit of space: there\'s air around the voice without drowning it.', drowned });
@@ -377,11 +378,12 @@
       const toSvg = (e) => { const pt = stage.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; return pt.matrixTransform(stage.getScreenCTM().inverse()); };
       const setDist = (d) => { if (d === take.dist) return; take.dist = d; distSeg.set(d); prepCheck(); };
       const nearestDist = (x) => DIST.reduce((best, d) => (Math.abs(MX + DIST_X[d] - x) < Math.abs(MX + DIST_X[best] - x) ? d : best), DIST[0]);
+      let grab = 0; // where on the stand it was taken hold of
       stage.addEventListener('touchstart', (e) => { if (drag || (e.target.closest && e.target.closest('.fn-stand'))) e.preventDefault(); }, { passive: false });
       stage.addEventListener('pointerdown', (e) => {
         if (e.button > 0) return; // right-click or pen barrel never starts a drag
         if (drag || !e.target.closest('.fn-stand')) return;
-        drag = true; dragId = e.pointerId; dragged = false; downMic = Boolean(e.target.closest('.fn-mic')); downX = e.clientX;
+        drag = true; dragId = e.pointerId; dragged = false; downMic = Boolean(e.target.closest('.fn-mic')); downX = e.clientX; grab = toSvg(e).x - (MX + DIST_X[take.dist]);
         if (at !== 'room') goTo('room'); // the stand's controls live in the room
         stage.classList.add('dragging');
         try { stage.setPointerCapture(e.pointerId); } catch (err) { /* capture is optional */ }
@@ -390,7 +392,8 @@
       stage.addEventListener('pointermove', (e) => {
         if (!drag || e.pointerId !== dragId) return;
         if (Math.abs(e.clientX - downX) > 6) dragged = true; // a slide, even within one snap zone, is not a tap
-        const d = nearestDist(toSvg(e).x);
+        if (!dragged) return; // a tap turns the mic; it never moves the stand
+        const d = nearestDist(toSvg(e).x - grab);
         if (d !== take.dist) setDist(d);
       });
       const endDrag = (e) => {
