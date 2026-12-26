@@ -489,6 +489,17 @@ async function newCtx(prof) {
   log(/did not confirm/.test(await page.textContent('#h-restore-error')) && await rawB() === base, 'Failed (cut-short) write: detected by read-back, previous save put back');
   await page.click('.h-actions .btn');
 
+  // The write is cut short and so is putting the old save back: say so, and the kept copy brings it back.
+  await page.evaluate((k) => { const real = Storage.prototype.setItem; window.__realSet = real; Storage.prototype.setItem = function (key, v) { return real.call(this, key, key === k ? String(v).slice(0, 40) : v); }; }, 'itsh:' + PB + ':save');
+  await restoreWith(backupText, 'corrupt-twice.txt');
+  await page.click('#h-restore-confirm');
+  await page.waitForSelector('#h-restore-error');
+  const twice = await page.textContent('#h-restore-error');
+  log(/could not be put back/.test(twice) && !/was put back|Nothing was replaced/.test(twice) && await rawB() !== base, 'Failed write that cannot be undone: the message says so', twice);
+  log(await page.evaluate((k) => localStorage.getItem(k), 'itsh:' + PB + ':prev') === base, 'and the copy it names holds the previous save');
+  await page.evaluate(([k, v]) => { Storage.prototype.setItem = window.__realSet; localStorage.setItem(k, v); }, ['itsh:' + PB + ':save', base]);
+  await page.click('.h-actions .btn');
+
   // Full storage during play: the studio must say "Not saved", never "Saved".
   await page.click('#h-go-studio');
   await page.evaluate(() => { window.__itsTest.failWrites = 1; });

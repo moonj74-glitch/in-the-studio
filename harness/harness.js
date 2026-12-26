@@ -91,7 +91,7 @@
       // Put back what was there (nothing, for a first save), then look again: the message says only what is true.
       try { if (storedRaw !== null) s.setItem(KEY, storedRaw); else s.removeItem(KEY); } catch (e) { /* looked at next */ }
       const why = 'storage did not confirm the write (read-back mismatch)';
-      if (readRaw(KEY) !== storedRaw) return { ok: false, reason: why + ', and ' + (storedRaw !== null ? 'the previous save could not be put back' : 'the broken piece could not be removed') + '. Keep this page open and download a backup now' };
+      if (readRaw(KEY) !== storedRaw) return { ok: false, damaged: true, reason: why + ', and ' + (storedRaw !== null ? 'the previous save could not be put back' + (stored && opts && opts.keepPrev && readRaw(PREV) === storedRaw ? ', but a copy of it is kept: use "Recover the save from before the last restore"' : '') : 'the broken piece could not be removed') + '. Keep this page open and download a backup now' };
       return { ok: false, reason: why + (storedRaw !== null ? '; the previous save was put back' : '; nothing was saved') };
     }
     env = next;
@@ -342,7 +342,7 @@
       characterForm({ name: d.character.name, look: d.character.look, wear: wornIds(d) }, (nm, look) => {
         const next = clone(d); next.character = { name: nm, look };
         const r = H.write(next);
-        if (!r.ok) { alertBox('Not saved: ' + r.reason + '. Nothing was changed.'); return; }
+        if (!r.ok) { alertBox('Not saved: ' + r.reason + (r.damaged ? '.' : '. Nothing was changed.')); return; }
         showMap(); toast('Saved.');
       }, 'Save changes', h('button.btn', { onclick: () => showMap() }, 'Cancel')))));
   }
@@ -621,7 +621,7 @@
   function doRestore(data) {
     closeDialog();
     const res = H.write(clone(data), { keepPrev: true, kind: 'restore' });
-    if (!res.ok) { dialog('Restore did not complete', h('p', { id: 'h-restore-error' }, 'Nothing was replaced: ' + res.reason + '.'), [h('button.btn.primary', { onclick: closeDialog }, 'OK')]); return; }
+    if (!res.ok) { dialog('Restore did not complete', h('p', { id: 'h-restore-error' }, (res.damaged ? '' : 'Nothing was replaced: ') + res.reason + '.'), [h('button.btn.primary', { onclick: closeDialog }, 'OK')]); return; }
     generation++;
     env = parseEnv(readRaw(KEY));
     showMap();
@@ -644,7 +644,7 @@
     next.venues = Object.assign({}, next.venues);
     delete next.venues.studio;
     const res = H.write(next, { keepPrev: true, kind: 'reset-studio' });
-    if (!res.ok) { dialog('Reset did not complete', h('p', { id: 'h-reset-error' }, 'Nothing was changed: ' + res.reason + '.'), [h('button.btn.primary', { onclick: closeDialog }, 'OK')]); return; }
+    if (!res.ok) { dialog('Reset did not complete', h('p', { id: 'h-reset-error' }, (res.damaged ? '' : 'Nothing was changed: ') + res.reason + '.'), [h('button.btn.primary', { onclick: closeDialog }, 'OK')]); return; }
     env = parseEnv(readRaw(KEY));
     showMap();
     toast('Studio progress reset. Your engineer and songs are unchanged.', 'ok');

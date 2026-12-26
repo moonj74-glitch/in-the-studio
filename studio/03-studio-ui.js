@@ -354,6 +354,9 @@
       A.setListenVolume(vol.value / 100);
       volOut.textContent = vol.value + '%';
       S.slice.settings.listenVolume = vol.value / 100;
+      // This is stored a moment from now, so "Saved" must not stay up meanwhile. Moved back to the stored value, it is true again.
+      const said = statusEl.dataset.kind, now = JSON.stringify(S.slice) === lastConfirmedSave ? 'saved' : 'saving';
+      if (!pendingSave && said !== now && (said === 'saved' || said === 'saving')) setStatus(now);
       clearTimeout(volTimer); volTimer = setTimeout(flushDirty, 800);
     });
     return h('header.its-top',
