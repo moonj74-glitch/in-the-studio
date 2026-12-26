@@ -9,6 +9,7 @@ const os = require('os');
 
 const BASE = process.env.ITS_URL || 'http://127.0.0.1:8714/index.html';
 const OUT = process.env.ITS_OUT || fs.mkdtempSync(path.join(os.tmpdir(), 'its-pt-'));
+fs.mkdirSync(OUT, { recursive: true }); // F6: an explicit OUT path must exist before screenshots
 const RUN = Date.now().toString(36);
 const PA = 'A' + RUN; const PB = 'B' + RUN; const PC = 'C' + RUN;
 const results = [];
@@ -20,7 +21,7 @@ const met = (page, id, t) => page.waitForSelector(`.its-goals li[data-goal="${id
 const setRange = (page, key, v) => page.$eval(`.its-slider[data-key="${key}"] input[type=range]`, (el, val) => { el.value = val; el.dispatchEvent(new Event('input', { bubbles: true })); }, v);
 const seg = (page, label, value) => page.click(`[role=radiogroup][aria-label="${label}"] [data-value="${value}"]`);
 const clickText = (page, text, sel) => page.locator(sel || 'button', { hasText: text }).first().click();
-const lightOn = (page, stage) => page.$(`.its-stage-node[data-stage="${stage}"] .its-light.on`).then((x) => Boolean(x));
+const lightOn = (page, stage) => page.$(`[data-stage="${stage}"] .its-t-led.on`).then((x) => Boolean(x));
 const stageHas = (page, cls) => page.$eval('.its-w-stage', (s, c) => s.classList.contains(c), cls);
 const readSave = (page, prof) => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), 'itsh:' + prof + ':save');
 async function wrap(page, job) {
@@ -72,8 +73,8 @@ async function newCtx(prof) {
   log(await met(page, 'trace'), 'First job: trace finds the missing link at Cue send A');
   await page.click('[data-jack="hp"]');
   log(await met(page, 'patch'), 'First job: patch Cue send A OUT → Headphone amp IN');
-  await sleep(1200);
-  log(await stageHas(page, 'sig-hp'), 'First job: headphone wire now carries signal (she hears herself immediately)');
+  // Waits for the light instead of reading it once after a fixed pause: on a busy PC the audio can lag a second or two.
+  log(await page.waitForSelector('.its-w-stage.sig-hp', { timeout: 6000 }).then(() => true, () => false), 'First job: headphone wire now carries signal (she hears herself immediately)');
   log(/There I am/.test(await page.textContent('.its-w-bubble')), 'First job: Juniper reacts in her headphones');
   log(await met(page, 'same', 15000), 'First job: recorded-take fingerprint identical after the fix');
   await page.click('[data-jack="cueA"]');
@@ -97,12 +98,12 @@ async function newCtx(prof) {
     const lit = {};
     for (const st of ['src', 'in', 'ch', 'out']) lit[st] = await lightOn(page, st);
     const broken = ['in', 'ch', 'out'].find((st) => !lit[st]);
+    await page.click(`#its-st-${broken}`);
+    await page.click(`[data-listen="${broken}"]`);
     await page.click(`[data-mark="${broken}"]`);
-    if (broken === 'in') await page.click('[data-fix="cable"]');
-    if (broken === 'ch') await page.click('[data-fix="mute"]');
-    if (broken === 'out') await page.selectOption('[data-fix="route"]', 'rec');
-    await sleep(900);
-    const flowing = await lightOn(page, 'out');
+    await page.click(`[data-fix="${{ in: 'cable', ch: 'mute', out: 'route' }[broken]}"]`);
+    let flowing = false; // the drum loop has a gap: look for up to 3 s, not once
+    for (let i = 0; i < 20 && !flowing; i++) { await sleep(150); flowing = await lightOn(page, 'out'); }
     log(await met(page, 'r' + r) && flowing, `Where's the Sound? round ${r}: meters located the ${broken === 'in' ? 'disconnected input' : broken === 'ch' ? 'muted channel' : 'misrouted output'} and it was fixed`, JSON.stringify(lit));
     if (r < 3) await clickText(page, 'Next channel');
   }
@@ -151,10 +152,10 @@ async function newCtx(prof) {
   await startJob(page, 'room');
   await page.click('#its-record-take'); await sleep(500);
   log(await met(page, 'before'), 'Room Rescue: before take recorded');
-  await seg(page, 'Air conditioner', 'false');
-  await seg(page, 'Marcos sits', 'wall');
+  await page.click('#its-st-ac'); await page.click('#its-act-ac');
+  await page.click('#its-st-wall'); await page.click('#its-act-sit');
   log(await met(page, 'fix'), 'Room Rescue: hum removed and reflections tamed (AC off, moved to the absorber wall)');
-  await page.click('#its-record-take'); await sleep(500);
+  await page.click('#its-st-rec'); await page.click('#its-record-take'); await sleep(500);
   await page.click('[data-take="1"] button'); await sleep(800);
   await page.click('[data-take="2"] button'); await sleep(800);
   log(await met(page, 'after') && await met(page, 'compare'), 'Room Rescue: after take recorded and compared with the before take');
@@ -163,9 +164,11 @@ async function newCtx(prof) {
   // ---------------------------------------------------------------- HEADPHONE HOTLINE
   await startJob(page, 'hotline');
   await clickText(page, 'Play the band');
+  await page.click('#its-st-desk');
   await setRange(page, 'rec.gtr', 3);
   log(!(await met(page, 'keep', 500)) && await page.isVisible('text=Reset the record mix'), 'Headphone Hotline: changing the record mix is flagged');
   await clickText(page, 'Reset the record mix');
+  await page.click('#its-st-cue');
   for (let i = 0; i < 9; i++) await page.click('.its-slider[data-key="cue.gtr"] button[aria-label^="Raise"]');
   await seg(page, 'Listen to:', 'cue'); await sleep(300);
   await seg(page, 'Listen to:', 'rec'); await sleep(300);
@@ -211,7 +214,7 @@ async function newCtx(prof) {
   await startJob(page, 'echo');
   await clickText(page, 'Play with echo'); await sleep(500);
   await page.click('#its-echo-send');
-  log(/still going when line 2/.test(await page.textContent('.its-panel .its-feedback')), 'Echo Courier: starting echo (1100 ms, 60%) is rejected for covering line 2');
+  log(/still going when line 2/.test(await page.textContent('#its-world .its-feedback')), 'Echo Courier: starting echo (1100 ms, 60%) is rejected for covering line 2');
   await page.click('#its-echo-vs-reverb'); await sleep(500);
   log(await met(page, 'contrast'), 'Echo Courier: heard the phrase as a reverb tail and as discrete echoes');
   await setRange(page, 'time', 0.42); await setRange(page, 'feedback', 0.3);
@@ -277,6 +280,7 @@ async function newCtx(prof) {
   await page.click('#its-fin-playmix'); await sleep(500);
   await setRange(page, 'vox.gain', 2); await setRange(page, 'vox.rev', 0.25); await setRange(page, 'gtr.pan', -0.4);
   log(await met(page, 'mix'), 'Finale: mix meets the request', (await page.textContent('.its-finale .its-explain')).replace(/\s+/g, ' ').slice(0, 160));
+  await page.click('#its-st-lib');
   await page.fill('#its-fin-title', 'Mara Vale — Lantern Street (Ada mix)');
   await page.click('#its-fin-save');
   log(await met(page, 'save'), 'Finale: saved to the library', await page.textContent('.its-fstep[data-step="5"] .its-feedback'));
@@ -299,7 +303,7 @@ async function newCtx(prof) {
 
   // ---------------------------------------------------------------- GOLDEN EARS
   await page.evaluate(() => RC.studio.go('golden'));
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 7; i++) { // all seven: they are shuffled, and the Squeeze Egg needs the “compressed” one
     await page.click('#its-golden-a'); await sleep(250); await page.click('#its-golden-b'); await sleep(250);
     await page.click('#its-golden-show');
     const which = (await page.textContent('.its-golden .small.its-muted')).match(/Visual help: (A|B)/)[1];
@@ -307,7 +311,7 @@ async function newCtx(prof) {
     await page.click('#its-golden-next');
   }
   const score = await page.textContent('.its-score');
-  log(/Right answers: 5 of 5/.test(score) && /pin earned/.test(score), 'Golden Ears: 5 answered using "Show me" visual help; pin earned', score);
+  log(/Right answers: 7 of 7/.test(score) && /pin earned/.test(score), 'Golden Ears: all 7 answered using "Show me" visual help; pin earned', score);
 
   // ---------------------------------------------------------------- LOUNGE
   await page.evaluate(() => RC.studio.go('lounge'));
@@ -483,6 +487,17 @@ async function newCtx(prof) {
   await page.click('#h-restore-confirm');
   await page.waitForSelector('#h-restore-error');
   log(/did not confirm/.test(await page.textContent('#h-restore-error')) && await rawB() === base, 'Failed (cut-short) write: detected by read-back, previous save put back');
+  await page.click('.h-actions .btn');
+
+  // The write is cut short and so is putting the old save back: say so, and the kept copy brings it back.
+  await page.evaluate((k) => { const real = Storage.prototype.setItem; window.__realSet = real; Storage.prototype.setItem = function (key, v) { return real.call(this, key, key === k ? String(v).slice(0, 40) : v); }; }, 'itsh:' + PB + ':save');
+  await restoreWith(backupText, 'corrupt-twice.txt');
+  await page.click('#h-restore-confirm');
+  await page.waitForSelector('#h-restore-error');
+  const twice = await page.textContent('#h-restore-error');
+  log(/could not be put back/.test(twice) && !/was put back|Nothing was replaced/.test(twice) && await rawB() !== base, 'Failed write that cannot be undone: the message says so', twice);
+  log(await page.evaluate((k) => localStorage.getItem(k), 'itsh:' + PB + ':prev') === base, 'and the copy it names holds the previous save');
+  await page.evaluate(([k, v]) => { Storage.prototype.setItem = window.__realSet; localStorage.setItem(k, v); }, ['itsh:' + PB + ':save', base]);
   await page.click('.h-actions .btn');
 
   // Full storage during play: the studio must say "Not saved", never "Saved".

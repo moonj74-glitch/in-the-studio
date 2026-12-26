@@ -1,5 +1,6 @@
 {
   "project": "in-the-studio",
+  "note": "Historical: the fingerprints of the package as it was accepted (see provenance), not of the files as they are now. Do not remake this list; git holds every later version.",
   "provenance": {
     "version": "0.9.0",
     "accepted_archive_sha256": "2ed054e1602f49b35dc2e53f45b4bf33c1694456dfa1390cb6561debf1e46ab1"

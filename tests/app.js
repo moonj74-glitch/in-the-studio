@@ -6,6 +6,7 @@ const os = require('os');
 const path = require('path');
 const BASE = process.env.ITS_URL || 'http://127.0.0.1:8714/index.html';
 const OUT = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'its-app-'));
+fs.mkdirSync(OUT, { recursive: true }); // F6: an explicit OUT path must exist before screenshots
 let fails = 0;
 const log = (ok, msg) => { if (!ok) fails++; console.log((ok ? 'PASS ' : 'FAIL ') + msg); };
 
@@ -76,6 +77,7 @@ const log = (ok, msg) => { if (!ok) fails++; console.log((ok ? 'PASS ' : 'FAIL '
   log(/Junior engineer/.test(await page.textContent('#its-rank') || ''), 'Lobby shows the engineer rank');
   await page.evaluate(() => { const S = RC.studio; ['where', 'mic', 'room'].forEach((j) => S.save.finishJob(S.slice, j)); S.go('job', 'hotline'); });
   await page.locator('button', { hasText: 'Play the band' }).click();
+  await page.click('#its-st-cue');
   for (let i = 0; i < 9; i++) await page.click('.its-slider[data-key="cue.gtr"] button[aria-label^="Raise"]');
   await page.click('[role=radiogroup][aria-label="Listen to:"] [data-value="cue"]'); await page.waitForTimeout(200);
   await page.click('[role=radiogroup][aria-label="Listen to:"] [data-value="rec"]'); await page.waitForTimeout(200);

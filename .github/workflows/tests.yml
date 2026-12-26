@@ -1,0 +1,61 @@
+# Runs In the Studio's own tests on GitHub's machines for every push, so a result does not depend on any one computer.
+# Added 2026-12-22 by Claude (claude-fable-5-2), seat "123 - Video Game Master Claude", on Jason's approval of suggestion S2.
+# It changes no game file. Free for public repositories (standard GitHub-hosted runners).
+# Not run here: tests/real-save-proof.js (needs a real backup file) and tests/sw-upgrade.js (needs a second, older checkout).
+name: tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  node-only:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Test tools (kept outside the game folder)
+        run: npm install --prefix "$RUNNER_TEMP/tools" jsdom
+      - name: Tests that need no browser
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/tools/node_modules"
+          for t in unit-save unit-phase unit-console8 remount-race identity test-shots-outdir test-sw-stamp; do
+            echo "::group::$t"; node "tests/$t.js"; echo "::endgroup::"
+          done
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Test tools and browser (kept outside the game folder)
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tools" playwright@1.63.0
+          "$RUNNER_TEMP/tools/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Browser tests
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/tools/node_modules"
+          python3 -m http.server 8714 --bind 127.0.0.1 >/dev/null 2>&1 &
+          sleep 2
+          for t in one-version round5-highs pagehide-lifecycle remount-recovery stale-tab smoke safety restore-guard mic-comparison reverb-drag replays playthrough phase console8 effects-rack; do
+            echo "::group::$t"; node "tests/$t.js"; echo "::endgroup::"
+          done
+          for t in app layout scene trace live; do
+            echo "::group::$t"; node "tests/$t.js" "$RUNNER_TEMP/out/$t"; echo "::endgroup::"
+          done

@@ -15,7 +15,7 @@ const steps = {
     await setR(p, 'threshold', -30); await setR(p, 'ratio', 4);
     await met(p, 'even');
     await setR(p, 'attack', 0.012); await setR(p, 'release', 0.3); await p.waitForTimeout(900);
-    const miss = await p.textContent('.its-panel .its-feedback');
+    const miss = await p.textContent('#its-world .its-feedback');
     await setR(p, 'attack', 0.03); await setR(p, 'release', 0.12); await p.waitForTimeout(900);
     await seg(p, 'Hear:', 'true'); await p.waitForTimeout(200); await seg(p, 'Hear:', 'false');
     return { miss, ok: await met(p, 'listen') && await met(p, 'even') && await met(p, 'shape') && await met(p, 'compare') };
@@ -31,7 +31,7 @@ const steps = {
     await p.locator('button.listen', { hasText: 'Play with echo' }).click(); await p.waitForTimeout(300);
     await p.click('#its-echo-vs-reverb'); await p.waitForTimeout(300);
     await setR(p, 'time', 0.42); await setR(p, 'feedback', 0.3); await p.click('#its-echo-send');
-    const miss = await p.textContent('.its-panel .its-feedback');
+    const miss = await p.textContent('#its-world .its-feedback');
     await setR(p, 'time', 0.12); await setR(p, 'feedback', 0.05); await setR(p, 'mix', 0.5); await p.click('#its-echo-send');
     return { miss, ok: await met(p, 'try') && await met(p, 'contrast') && await met(p, 'answer') };
   },
@@ -39,7 +39,7 @@ const steps = {
     await p.locator('button.listen', { hasText: 'Play (loops)' }).click(); await p.waitForTimeout(300);
     await seg(p, 'Flanger:', 'true'); await p.waitForTimeout(200); await seg(p, 'Flanger:', 'false');
     await setR(p, 'rate', 0.6); await p.click('#its-fl-send');
-    const miss = await p.textContent('.its-panel .its-feedback');
+    const miss = await p.textContent('#its-world .its-feedback');
     await setR(p, 'rate', 0.1); await setR(p, 'depth', 0.8); await setR(p, 'feedback', 0.3); await setR(p, 'mix', 0.5); await p.click('#its-fl-send');
     await seg(p, 'Working on:', 'dramatic');
     await setR(p, 'rate', 1.4); await setR(p, 'feedback', 0.75); await setR(p, 'mix', 0.6); await p.click('#its-fl-send');
@@ -49,7 +49,7 @@ const steps = {
     await p.locator('button.listen', { hasText: 'Play the phrase' }).click(); await p.waitForTimeout(400);
     await seg(p, 'Hear:', 'true'); await p.waitForTimeout(200); await seg(p, 'Hear:', 'false');
     await setR(p, 'decay', 0.8); await setR(p, 'mix', 0.25); await setR(p, 'damp', 0.4); await p.click('#its-rev-send');
-    const miss = await p.textContent('.its-panel .its-feedback');
+    const miss = await p.textContent('#its-world .its-feedback');
     await setR(p, 'damp', 0.7); await p.click('#its-rev-send');
     await seg(p, 'Working on:', 'cathedral');
     await setR(p, 'decay', 4.6); await setR(p, 'predelay', 0.08); await setR(p, 'damp', 0.2); await setR(p, 'mix', 0.45); await p.click('#its-rev-send');
