@@ -128,7 +128,7 @@
     let note = '';
     if (loaded) {
       const r = S.save.check(loaded);
-      if (r.ok) { slice = r.slice; if (r.problems.length) note = 'Some studio save entries could not be read and were set aside (' + r.problems.length + ').'; }
+      if (r.ok) { slice = r.slice; if (r.newlyKept) note = 'This version of the studio cannot show ' + (r.newlyKept === 1 ? 'one entry' : r.newlyKept + ' entries') + ' in your save. ' + (r.newlyKept === 1 ? 'It is' : 'They are') + ' kept safely in the save.'; }
       else if (r.newer) { S.readOnly = r.error; slice = S.save.empty(); note = r.error + ' The studio is open read-only so the newer save is not overwritten.'; }
       else { note = r.error + ' Starting a fresh studio record; the city save is untouched.'; slice = S.save.empty(); }
     }
