@@ -267,7 +267,6 @@
         const now = Date.now();
         const sess = { id: S.util.uid('fin'), kind: 'finale', title: (title.value || 'My mix').slice(0, 60), createdAt: now, updatedAt: now, source: null, song: null, mix: S.save.checkMix(S.util.clone(mix)), take: { mic: { dist: captured.dist, angle: captured.angle }, noise: captured.ac } };
         S.slice.sessions.unshift(sess);
-        S.slice.sessions = S.slice.sessions.slice(0, 40);
         api.data.saved = sess.id;
         const r = await S.persist();
         saveFb.textContent = r && r.ok ? '✓ Saved to your library (storage confirmed the write).' : 'Saved in this tab, but storage did not confirm the write: ' + ((r && r.reason) || 'unknown') + '.';
