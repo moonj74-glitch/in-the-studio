@@ -907,7 +907,14 @@
     const narrow = globalThis.matchMedia ? globalThis.matchMedia('(max-width: 900px)') : null;
     // Scene jobs guide the player in the picture (Benny points), so their checklist folds on phones too.
     const firstEver = id === 'first' && !rec.plays && !def.scene;
-    const fitSide = () => { if (!narrow || !narrow.matches) side.open = true; };
+    // On a narrow screen the checklist stands above the job, in the page as well, so the keyboard goes down the screen (0.11.7).
+    const fitSide = () => {
+      if (!narrow || !narrow.matches) side.open = true;
+      if (!side.isConnected) return;
+      const held = [stage, side].map((x) => (x.contains(document.activeElement) ? document.activeElement : null)).find(Boolean);
+      if (narrow && narrow.matches) stage.before(side); else stage.after(side);
+      if (held && document.activeElement !== held) held.focus();
+    };
     if (narrow && narrow.matches && !firstEver) side.open = false;
     if (narrow) { narrow.addEventListener('change', fitSide); ui.onLeave(() => narrow.removeEventListener('change', fitSide)); }
     side.addEventListener('toggle', () => { if (narrow && !narrow.matches && !side.open) side.open = true; });
@@ -931,6 +938,7 @@
         ui.say(artistId, '“' + (def.requestFor ? def.requestFor(variant) : def.request) + '”', { talkback: true })),
       h('div.its-job-grid', stage, side), floatWrap,
       backNav(h('button.btn', { onclick: () => S.go('room', def.room) }, '← ' + S.ROOMS[def.room].name))));
+    fitSide();
 
     const api = {
       el: stage, variant, def, artist, rec,

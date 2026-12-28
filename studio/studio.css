@@ -309,7 +309,7 @@
 
 @media (max-width: 900px) {
   .its-job-grid { grid-template-columns: minmax(0, 1fr); }
-  .its-side { position: static; max-height: none; order: -1; }
+  .its-side { position: static; max-height: none; }
   .its-two-mixes { grid-template-columns: minmax(0, 1fr); }
   .its-mic-layout { grid-template-columns: minmax(0, 1fr); }
 }

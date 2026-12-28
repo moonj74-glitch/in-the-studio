@@ -19,6 +19,15 @@ const T = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', 
     assert.ok(await page.evaluate(() => scrollY === 0 && document.documentElement.scrollWidth <= innerWidth), name + ': nothing scrolled or off the side');
     await page.fill('#h-name', 'Test Engineer'); await page.click('#h-create');
     await page.waitForFunction(() => !document.querySelector('#h-create'));
+    // In a job the checklist and the work stand in the page in the order seen on screen, also after the phone is turned or the window made narrow.
+    await page.click('#h-go-studio'); await page.waitForSelector('#its-start-first'); await page.evaluate(() => RC.studio.go('job', 'first'));
+    await page.waitForSelector('.its-side');
+    for (const w of [width, 1200, 390, width]) {
+      await page.setViewportSize({ width: w, height });
+      await page.waitForFunction((n) => (document.querySelector('.its-job-grid').firstElementChild.matches('.its-side')) === n, w <= 900);
+      const at = await page.$$eval('.its-job-grid > *', (a) => a.map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.left)]; }));
+      assert.ok(at[0][0] < at[1][0] || at[0][1] < at[1][1], name + ' at ' + w + ': order on screen ' + JSON.stringify(at));
+    }
     assert.deepEqual(errors, []);
     console.log('PASS ' + name);
     await page.context().close();
