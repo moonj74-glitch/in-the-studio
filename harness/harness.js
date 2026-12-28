@@ -314,7 +314,7 @@
     if (RC.studio.unmount) RC.studio.unmount();
     const el = clear(app());
     const goodPrev = unreadable ? parseEnv(readRaw(PREV)) : null;
-    el.appendChild(h('main.h-home',
+    el.appendChild(h('main.h-home.h-create',
       h('header.h-hero', h('p.h-logo', h('span', 'IN THE'), h('span', 'STUDIO')), h('p.h-tag', 'Become a recording engineer. Patch the cables, place the mics, shape the sound, and make the record.')),
       unreadable ? h('section.h-card.h-notsaved', { role: 'alert', id: 'h-unreadable' }, h('h2', 'There is a save here that can’t be read'),
         h('p', 'It is damaged, or it came from a different version. It has not been changed. If you have a backup file, restore it below. If you start again, a copy of the damaged save is kept first.'),

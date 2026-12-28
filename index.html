@@ -70,6 +70,17 @@
   .h-fields .h-row { grid-column: 1 / -1; }
   .h-field { display: flex; flex-direction: column; gap: 2px; font-weight: 700; font-size: 0.9rem; }
   .h-field input, .h-field select { width: 100%; }
+  /* A short screen (a phone held sideways, a small phone upright): the first page keeps Start in view. */
+  @media (max-height: 520px) and (orientation: landscape) {
+    .h-create { padding: 6px 16px; }
+    .h-create .h-hero { padding: 0; } .h-create .h-logo { font-size: 1.7rem; } .h-create .h-tag { display: none; }
+    .h-create .h-card { padding: 8px 12px; margin: 6px 0; } .h-create .h-card h1 { font-size: 1.2rem; margin: 0; } .h-create .h-card > p { margin: 2px 0; }
+    .h-create .h-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); } .h-create .h-fields .h-row { margin: 2px 0; }
+  }
+  @media (max-width: 480px) {
+    .h-create .h-hero { padding: 4px 0 0; } .h-create .h-card h1 { font-size: 1.4rem; margin: 0; }
+    .h-create .h-charform { justify-content: center; } .h-create .h-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); flex-basis: 100%; }
+  }
   .h-foot { text-align: center; font-size: 0.8rem; color: var(--ink-2); margin: 20px 0 8px; }
   .h-tools { background: var(--card); border: 2px dashed var(--line); border-radius: 8px; padding: 8px 12px; margin: 14px 0; }
   .h-tools summary { cursor: pointer; font-weight: 700; }
