@@ -342,6 +342,7 @@
       const rings = stage.querySelector('.rr-rings');
       const bounce = stage.querySelector('.rr-bounce');
       const pointer = stage.querySelector('.its-w-point');
+      const hideHint = ui.deadline(() => pointer.setAttribute('opacity', '0'), 3500);
       function drawRoom() {
         const sx = SEATS[st.pos].x;
         marcos.style.transform = `translateX(${sx}px)`;
@@ -383,6 +384,7 @@
         if (line) say(line);
         if (at !== 'rec') showPanel(at);
       }
+      const clearRecording = ui.deadline(() => stage.classList.remove('recording'), 2500);
       function recordTake() {
         const snap = Object.assign({}, st);
         const n = takes.length + 1;
@@ -393,7 +395,7 @@
         if (n === 1 || !isFixed) api.goal('before');
         if (isFixed && n > 1) api.goal('after');
         p.play(build(snap));
-        stage.classList.add('recording'); setTimeout(() => stage.classList.remove('recording'), 2500);
+        stage.classList.add('recording'); clearRecording();
         renderTakes();
         fb.textContent = 'Take ' + n + ' recorded: ' + desc(snap) + '.';
         say(isFixed && n === 1 ? 'That one felt clean — you fixed the room before making a baseline. That take is your reference now. Record one more and play them side by side.'
@@ -482,7 +484,7 @@
           stBtns[t.station].classList.add('its-pulse');
           pointer.setAttribute('transform', `translate(${{ window: 59, ac: 302, middle: 430, blankets: 590, wall: 710, rec: 850 }[t.station]} ${t.station === 'ac' ? 140 : 150})`);
           pointer.setAttribute('opacity', '1');
-          setTimeout(() => pointer.setAttribute('opacity', '0'), 3500);
+          hideHint();
         }
       } }, '💬 Benny, what should I look at?');
       ui.live(() => stage.classList.toggle('rolling', p.playing));
@@ -574,6 +576,7 @@
         <g class="its-w-point" opacity="0"><circle r="34" fill="none" stroke="#FFD166" stroke-width="5" stroke-dasharray="8 6"/><path d="M0 -60 L-10 -44 L10 -44Z" fill="#FFD166"/></g>
       </svg>`);
       const pointer = stage.querySelector('.its-w-point');
+      const hideHint = ui.deadline(() => pointer.setAttribute('opacity', '0'), 3500);
       const head = stage.querySelector('.tt-head');
       const peaks = {};
       const wavePath = (n, upTo) => {
@@ -773,7 +776,7 @@
         if (t.at) {
           pointer.setAttribute('transform', `translate(${t.at[0].toFixed(0)} ${t.at[1].toFixed(0)})`);
           pointer.setAttribute('opacity', '1');
-          setTimeout(() => pointer.setAttribute('opacity', '0'), 3500);
+          hideHint();
         }
       } }, '💬 Benny, what should I look at?');
 

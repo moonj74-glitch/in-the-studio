@@ -105,6 +105,7 @@
       </svg>`);
       const eng = stage.querySelector('.its-w-eng');
       const pointer = stage.querySelector('.its-w-point');
+      const hideHint = ui.deadline(() => pointer.setAttribute('opacity', '0'), 3500);
       function drawRoom(kept, more) {
         PARTS.forEach(([id], i) => {
           stage.querySelector(`.hl-fader[data-ch="${id}"]`).setAttribute('transform', `translate(0 ${(270 - lvl(rec[id]) * 120).toFixed(1)})`);
@@ -210,7 +211,7 @@
           stBtns[t.station].classList.add('its-pulse');
           pointer.setAttribute('transform', `translate(${{ speakers: 110, desk: 364, cue: 590, booth: 787 }[t.station]} 170)`);
           pointer.setAttribute('opacity', '1');
-          setTimeout(() => pointer.setAttribute('opacity', '0'), 3500);
+          hideHint();
         }
       } }, '💬 Benny, what should I look at?');
       ui.live(() => stage.classList.toggle('rolling', p.playing));
@@ -658,6 +659,7 @@
         <g class="its-w-point" opacity="0"><circle r="34" fill="none" stroke="#FFD166" stroke-width="5" stroke-dasharray="8 6"/><path d="M0 -60 L-10 -44 L10 -44Z" fill="#FFD166"/></g>
       </svg>`);
       const pointer = stage.querySelector('.its-w-point');
+      const hideHint = ui.deadline(() => pointer.setAttribute('opacity', '0'), 3500);
       const handle = stage.querySelector('.mr-handle');
       let sel = 'gtr';
       // Each part's natural energy across the five bands, before level and EQ.
@@ -806,7 +808,7 @@
         if (t.at) {
           pointer.setAttribute('transform', `translate(${t.at[0].toFixed(0)} ${t.at[1].toFixed(0)})`);
           pointer.setAttribute('opacity', '1');
-          setTimeout(() => pointer.setAttribute('opacity', '0'), 3500);
+          hideHint();
         }
       } }, '💬 Benny, what should I look at?');
 

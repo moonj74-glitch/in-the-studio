@@ -222,7 +222,9 @@
     const playMix = () => {
       if (p.playing) { p.stop(); playBtn.textContent = '▶ Play your Finale mix'; return; }
       const graph = fin ? S.mixer.sessionGraph(fin) : S.mixer.graph(S.mixer.bandStems({ mic: { dist: 0.35, angle: 0 }, noise: false }), S.mixer.defaultMix(['vox', 'gtr', 'bass', 'drums']));
-      p.play(graph); playBtn.textContent = '■ Stop';
+      const reset = () => { playBtn.textContent = '▶ Play your Finale mix'; };
+      if (p.play(graph, { onEnd: reset })) playBtn.textContent = '■ Stop';
+      else reset();
     };
     const playBtn = h('button.btn.primary.big', { type: 'button', id: 'its-showcase-play', onclick: playMix }, '▶ Play your Finale mix');
     A.sfx('wrap');
@@ -275,6 +277,7 @@
       return { out: fx.out, sources: [s].concat(fx.sources || []), dur: 600, set: fx.set, reduction: fx.reduction, fx: st.fx };
     };
     const ctrls = h('div.its-lab-ctrls');
+    let reductionMeter;
     const fb = h('p.its-feedback', { 'aria-live': 'polite' });
     const upd = (group, k) => (v) => { st[group][k] = v; if (p.graph && p.graph.fx === st.fx && p.graph.set) p.graph.set({ [k]: v }); };
     const renderCtrls = () => {
@@ -286,7 +289,7 @@
       if (g === 'echo') ctrls.append(mk('echo', 'time', 'Delay time', 0.04, 1.2, 0.01, ms), mk('echo', 'feedback', 'Feedback', 0, 0.9, 0.05, pct), mk('echo', 'mix', 'Echo level', 0, 1, 0.05, pct));
       if (g === 'flange') ctrls.append(mk('flange', 'depth', 'Depth', 0, 1, 0.05, pct), mk('flange', 'rate', 'Rate', 0.05, 2, 0.05, (v) => v.toFixed(2) + ' Hz'), mk('flange', 'feedback', 'Feedback', 0, 0.9, 0.05, pct), mk('flange', 'mix', 'Mix', 0, 1, 0.05, pct));
       if (g === 'comp') ctrls.append(mk('comp', 'threshold', 'Threshold', -50, 0, 1, (v) => v + ' dB'), mk('comp', 'ratio', 'Ratio', 1, 20, 0.5, (v) => v + ':1'), mk('comp', 'attack', 'Attack', 0.001, 0.08, 0.001, ms), mk('comp', 'release', 'Release', 0.02, 1, 0.01, ms),
-        ui.meter('Gain reduction', () => (p.playing && p.graph && p.graph.reduction ? p.graph.reduction() : 0), { gr: true }));
+        reductionMeter || (reductionMeter = ui.meter('Gain reduction', () => (p.playing && p.graph && p.graph.reduction ? p.graph.reduction() : 0), { gr: true })));
     };
     const saveExp = () => {
       if (!p.playing || playedWith !== st.fx) { fb.textContent = 'Play your experiment with this effect first, then save it.'; return; }
@@ -434,8 +437,12 @@
         sess.title = title.value.slice(0, 60) || 'Untitled session';
         sess.updatedAt = Date.now();
         sess.mix = S.save.checkMix(mix);
-        if (!(await S.keepSession(sess))) { status.textContent = S.LIBRARY_FULL; return; }
+        const screen = S.current;
+        const admitted = await S.keepSession(sess);
+        if (screen !== S.current || sl !== S.slice) return;
+        if (!admitted) { status.textContent = S.LIBRARY_FULL; return; }
         const r = await S.persist();
+        if (screen !== S.current || sl !== S.slice) return;
         status.textContent = r && r.ok ? '✓ Session version saved (storage confirmed).' : 'Not saved to storage: ' + ((r && r.reason) || 'unknown');
         const libNote = save.libraryNote(sl);
         if (libNote) { status.textContent += ' ' + libNote; ui.toast(libNote, 'warn'); }

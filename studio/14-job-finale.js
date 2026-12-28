@@ -326,10 +326,14 @@
         saving = true;
         const now = Date.now();
         const sess = { id: S.util.uid('fin'), kind: 'finale', title: (title.value || 'My mix').slice(0, 60), createdAt: now, updatedAt: now, source: null, song: null, mix: S.save.checkMix(S.util.clone(mix)), take: { mic: { dist: captured.dist, angle: captured.angle }, noise: captured.ac } };
-        if (!(await S.keepSession(sess))) { saving = false; saveFb.textContent = S.LIBRARY_FULL; return; }
+        const screen = S.current;
+        const admitted = await S.keepSession(sess);
+        if (screen !== S.current || sl !== S.slice) return;
+        if (!admitted) { saving = false; saveFb.textContent = S.LIBRARY_FULL; return; }
         api.data.saved = sess.id;
         stashWip();
         const r = await S.persist();
+        if (screen !== S.current || sl !== S.slice) return;
         saveFb.textContent = r && r.ok ? '✓ Saved to your library (storage confirmed the write).' : 'Saved in this tab, but storage did not confirm the write: ' + ((r && r.reason) || 'unknown') + '.';
         const libNote = S.save.libraryNote(S.slice);
         if (libNote) { saveFb.textContent += ' ' + libNote; ui.toast(libNote, 'warn'); }

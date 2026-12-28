@@ -46,11 +46,12 @@
     let suppressClick = false;
     let drag = null;
     function startDrag(e, id, b) {
+      if (drag) return;
       if (e.button !== undefined && e.button !== 0) return;
       drag = { id, x0: e.clientX, y0: e.clientY, moving: false, pid: e.pointerId };
       try { b.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
       const move = (ev) => {
-        if (!drag) return;
+        if (!drag || ev.pointerId !== drag.pid) return;
         if (!drag.moving && Math.hypot(ev.clientX - drag.x0, ev.clientY - drag.y0) < 8) return;
         if (!drag.moving) { drag.moving = true; selected = id; refresh(); status.textContent = 'Carrying the ' + byId(id).label + ' cable — drop it on a matching ' + kit.TYPES[byId(id).type].shape + ' input.'; }
         ev.preventDefault();
@@ -61,9 +62,14 @@
         if (t) t.classList.add('over');
       };
       const up = (ev) => {
+        if (!drag || ev.pointerId !== drag.pid) return;
+        b.removeEventListener('lostpointercapture', up);
         b.removeEventListener('pointermove', move); b.removeEventListener('pointerup', up); b.removeEventListener('pointercancel', up);
         const d = drag; drag = null;
         Object.values(jackEls).forEach((x) => x.classList.remove('over'));
+        if (ev.type !== 'pointerup') {
+          selected = null; refresh(); status.textContent = 'Drag cancelled.'; return;
+        }
         if (!d || !d.moving) return;
         suppressClick = true;
         setTimeout(() => { suppressClick = false; }, 400);
@@ -74,6 +80,7 @@
         else { selected = null; refresh(); status.textContent = 'Dropped. Pick up a cable and let go over a matching input.'; }
       };
       b.addEventListener('pointermove', move); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+      b.addEventListener('lostpointercapture', up);
     }
     function drawDrag(cx, cy) {
       requestAnimationFrame(() => {

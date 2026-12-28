@@ -464,7 +464,9 @@
     box.appendChild(h('div.h-card.h-notsaved', { role: 'alert' },
       h('p', h('b', 'Your last studio change is not saved yet. '), 'Reason: ' + kept.reason + '. It is still safe in this tab. Do not close the tab until it is saved.'),
       h('button.btn.primary', { id: 'h-retry-save', type: 'button', onclick: () => {
+        const owner = generation;
         S.retryUnsaved(host()).then((r) => {
+          if (!box.isConnected || owner !== generation) return;
           if (r.ok) { showMap(); toast('Saved. Nothing was lost.', 'ok'); } else { showUnsaved(); toast('Still not saved: ' + r.reason, 'warn'); }
         });
       } }, 'Try saving again')));
@@ -486,7 +488,7 @@
       // Every third finished job, a one-line reminder to download a backup.
       const jobs = (S.slice && S.slice.jobs) || {};
       const plays = Object.keys(jobs).reduce((n, k) => n + ((jobs[k] && jobs[k].plays) || 0), 0);
-      if (plays > 0 && plays % 3 === 0) setTimeout(() => S.ui.toast('Download a backup to keep your studio safe (home screen, Saves and backups).'), 900);
+      if (plays > 0 && plays % 3 === 0) S.ui.deadline(() => S.ui.toast('Download a backup to keep your studio safe (home screen, Saves and backups).'), 900)();
     }
   });
 
@@ -501,9 +503,9 @@
       const t = S.jobs[place.job].title;
       const j = S.slice && S.slice.jobs && S.slice.jobs[place.job];
       const kept = place.job === 'finale' && j && j.data && j.data.wip;
-      setTimeout(() => S.ui.toast(kept
+      S.ui.deadline(() => S.ui.toast(kept
         ? 'Welcome back. You were in the middle of ' + t + ': your take, patch and mix are kept. Open it again to carry on.'
-        : 'Welcome back. You were in the middle of ' + t + ': its checklist starts fresh, and everything you finished or earned is saved.'), 60);
+        : 'Welcome back. You were in the middle of ' + t + ': its checklist starts fresh, and everything you finished or earned is saved.'), 60)();
     }
   }
 
@@ -595,14 +597,23 @@
     document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   }
 
+  let picker = null, request = 0;
   function pickRestore() {
+    const mine = ++request, owner = app().firstElementChild, record = generation;
+    const current = () => mine === request && owner && owner.isConnected && record === generation;
+    if (picker) picker.remove();
     const input = h('input', { type: 'file', accept: '.txt,text/plain', id: 'h-file', style: { position: 'fixed', left: '-9999px' } });
+    picker = input;
+    const retire = () => { input.remove(); if (picker === input) picker = null; };
+    input.addEventListener('cancel', retire, { once: true });
     input.addEventListener('change', async () => {
       const f = input.files && input.files[0];
-      input.remove();
-      if (!f) return;
-      const text = await f.text();
-      previewRestore(text);
+      retire();
+      if (!f || !current()) return;
+      let text;
+      try { text = await f.text(); }
+      catch (e) { if (current()) toast('Could not read the backup. Nothing was changed.', 'warn'); return; }
+      if (current()) previewRestore(text);
     });
     document.body.appendChild(input);
     input.click();

@@ -213,6 +213,11 @@
   let editingTitle = '';
   let saveStatus = '';
   let rerender = () => {};
+  C8.resetDraft = () => {
+    state = C8.apply({});
+    editingId = null;
+    editingTitle = saveStatus = '';
+  };
 
   C8.getState = () => clone(state);
   C8.isPlaying = () => Boolean(live);
@@ -299,7 +304,7 @@
     split.connect(anL, 0); split.connect(anR, 1);
     if (A.sink) { anL.connect(A.sink); anR.connect(A.sink); }
     return {
-      ctx, t0, bus, master, fade, sendRev, rack: rackLive, tracks, split, anL, anR,
+      ctx, t0, bus, master, fade, sendRev, rack: rackLive, tracks, split, anL, anR, swaps: [],
       readL: () => A.levelOf(anL),
       readR: () => A.levelOf(anR),
     };
@@ -322,6 +327,7 @@
     if (!live) { renderTransport(); return; }
     const l = live;
     live = null;
+    l.swaps.forEach(id => clearTimeout(id));
     l.fade.gain.setTargetAtTime(0, l.ctx.currentTime, 0.015);
     setTimeout(() => {
       l.tracks.forEach((t) => {
@@ -330,6 +336,16 @@
         try { t.src.disconnect(); t.gate.disconnect(); t.rs.disconnect(); } catch (e) { /* gone */ }
       });
       try { l.fade.disconnect(); l.split.disconnect(); l.anL.disconnect(); l.anR.disconnect(); } catch (e) { /* gone */ }
+      Object.values(l.rack).forEach(({ inst, inG, outG, wet, dry }) => {
+        for (const src of inst.sources || []) {
+          try { src.stop(); } catch (e) { /* already stopped */ }
+          try { src.disconnect(); } catch (e) { /* gone */ }
+        }
+        try { if (inst.dispose) inst.dispose(); } catch (e) { console.error(e); }
+        for (const node of new Set([inst.input, inst.out, inG, outG, wet, dry])) {
+          try { node.disconnect(); } catch (e) { /* gone */ }
+        }
+      });
       try { l.master.disconnect(); l.bus.disconnect(); } catch (e) { /* gone */ }
     }, 140);
     renderTransport();
@@ -364,7 +380,8 @@
     const t = state.tracks[i];
     const cur = l.tracks[i];
     if (cur) cur.gate.gain.setTargetAtTime(0, ctx.currentTime, 0.01);
-    setTimeout(() => {
+    clearTimeout(l.swaps[i]);
+    l.swaps[i] = setTimeout(() => {
       if (live !== l) return;
       const old = l.tracks[i];
       if (old) {
@@ -416,12 +433,14 @@
     if (!ctx) { ui.toast(A.failed || 'Audio could not start in this browser.', 'warn'); return; }
     // Decoding takes a while. If another source, file or session is chosen for this track meanwhile, that choice stands.
     const track = state.tracks[i];
+    const screen = S.current;
     const before = track.source;
     const mine = {};
     importing.set(track, mine);
-    const overtaken = () => state.tracks[i] !== track || track.source !== before || importing.get(track) !== mine;
+    const overtaken = () => S.current !== screen || state.tracks[i] !== track || track.source !== before || importing.get(track) !== mine;
     try {
       const ab = await file.arrayBuffer();
+      if (overtaken()) return;
       // Callback form for older Safari; modern browsers also return a promise from
       // decodeAudioData — consume it too so a decode failure is never an unhandled
       // rejection (it would surface as a page error).
@@ -588,6 +607,8 @@
       try { await saveOnce(titleInput, asNew); } finally { saving = false; }
     }
     async function saveOnce(titleInput, asNew) {
+      const screen = S.current, draft = state;
+      const stale = () => S.current !== screen || state !== draft;
       const title = typedTitle(titleInput);
       const payload = C8.serialize(state);
       const now = Date.now();
@@ -599,10 +620,13 @@
         source: null, song: null, take: null,
         mix: payload.mix, console: payload.console,
       };
-      if (!(await S.keepSession(sess))) { saveStatus = S.LIBRARY_FULL; renderBody(); return; }
+      const admitted = await S.keepSession(sess);
+      if (stale()) return;
+      if (!admitted) { saveStatus = S.LIBRARY_FULL; renderBody(); return; }
       editingId = sess.id;
       editingTitle = title;
       const r = await S.persist();
+      if (stale()) return;
       saveStatus = r && r.ok ? '✓ Saved “' + title + '” (storage confirmed).' + (kept ? ' “' + kept.title + '” is still in your library.' : '') : 'Not saved: ' + ((r && r.reason) || 'unknown');
       renderBody();
     }

@@ -146,6 +146,7 @@
         <g class="its-w-point" opacity="0"><circle r="34" fill="none" stroke="#FFD166" stroke-width="5" stroke-dasharray="8 6"/><path d="M0 -60 L-10 -44 L10 -44Z" fill="#FFD166"/></g>
       </svg>`);
       const pointer = stage.querySelector('.its-w-point');
+      const hideHint = ui.deadline(() => pointer.setAttribute('opacity', '0'), 3500);
       const shapePath = () => {
         const r = rightX(); const t = topY(); const k = kind();
         if (k === 'cathedral') { const mid = (LW + r) / 2; return `M${LW} ${FLOOR} V${t + 50} Q${LW} ${t + 10} ${mid} ${t - 20} Q${r} ${t + 10} ${r} ${t + 50} V${FLOOR} Z`; }
@@ -252,7 +253,7 @@
         if (t.at) {
           pointer.setAttribute('transform', `translate(${t.at[0].toFixed(0)} ${t.at[1].toFixed(0)})`);
           pointer.setAttribute('opacity', '1');
-          setTimeout(() => pointer.setAttribute('opacity', '0'), 3500);
+          hideHint();
         }
       } }, '💬 Benny, what should I look at?');
 
@@ -386,6 +387,7 @@
         <g class="its-w-point" opacity="0"><circle r="34" fill="none" stroke="#FFD166" stroke-width="5" stroke-dasharray="8 6"/><path d="M0 -60 L-10 -44 L10 -44Z" fill="#FFD166"/></g>
       </svg>`);
       const pointer = stage.querySelector('.its-w-point');
+      const hideHint = ui.deadline(() => pointer.setAttribute('opacity', '0'), 3500);
       const q = (s) => stage.querySelector(s);
       let model = S.echoModel(st.time, st.feedback, st.mix);
       function drawScene() {
@@ -501,7 +503,7 @@
         if (t.at) {
           pointer.setAttribute('transform', `translate(${t.at[0].toFixed(0)} ${t.at[1].toFixed(0)})`);
           pointer.setAttribute('opacity', '1');
-          setTimeout(() => pointer.setAttribute('opacity', '0'), 3500);
+          hideHint();
         }
       } }, '💬 Benny, what should I look at?');
 

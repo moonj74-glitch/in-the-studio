@@ -49,6 +49,7 @@
       return {
         input: node,
         out: node,
+        dispose() { node.onaudioprocess = null; },
         set(paramsIn) {
           params.forEach((p) => {
             if (Number.isFinite(paramsIn[p.name])) fx.setParameter(p.name, paramsIn[p.name]);

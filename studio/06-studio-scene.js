@@ -61,6 +61,7 @@
     stageSvg.setAttribute('aria-label', 'The studio. Left and right arrows walk between the booth, the patch wall and the recorder; Enter uses what is there.');
     const eng = stageSvg.querySelector('.its-w-eng');
     const pointer = stageSvg.querySelector('.its-w-point');
+    const hideHint = ui.deadline(() => pointer.setAttribute('opacity', '0'), 3500);
 
     // ---------- people talking ----------
     const bubble = h('p.its-w-bubble', { 'aria-live': 'polite' }, h('b', first + ': '), h('span', '“' + cfg.line + '”'));
@@ -134,7 +135,7 @@
         stBtns[t.station].classList.add('its-pulse');
         pointer.setAttribute('transform', `translate(${{ booth: 150, patch: 473, rec: 710 }[t.station]} ${{ booth: 120, patch: 150, rec: 180 }[t.station]})`);
         pointer.setAttribute('opacity', '1');
-        setTimeout(() => pointer.setAttribute('opacity', '0'), 3500);
+        hideHint();
       }
     } }, '💬 Benny, what should I look at?');
 

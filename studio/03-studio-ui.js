@@ -68,6 +68,7 @@
   S.text = (k) => (S.host && S.host.text && S.host.text[k]) || TEXT[k];
 
   let soundWatch = null, offAudioState = null, soundArmed = false;
+  let disposeMount = null, volTimer = 0, consoleOwner = null;
   let lastConfirmedSave = null;
   let pendingSave = null;
   let mounted = false;
@@ -103,7 +104,13 @@
   S.retryUnsaved = (host) => {
     const kept = S.unsavedFor(host);
     if (!kept) return Promise.resolve({ ok: true, nothing: true });
-    saving = saving.then(() => host.venue.save('studio', S.util.clone(kept.snapshot))).then((r) => {
+    const venue = host.venue, write = venue.save;
+    saving = saving.then(() => {
+      if (host.venue !== venue || venue.save !== write || S.unsavedFor(host) !== kept ||
+          inFlight.some(e => samePlace(e, kept) && e.seq > kept.seq))
+        return { ok: false, reason: 'the record or pending change has changed' };
+      return write.call(venue, 'studio', S.util.clone(kept.snapshot));
+    }).then((r) => {
       if (r && r.ok) dropKept((k) => samePlace(k, kept) && k.seq <= kept.seq);
       return r || { ok: false, reason: 'storage refused the write' };
     }).catch((e) => ({ ok: false, reason: e.message }));
@@ -113,6 +120,10 @@
   S.mount = (el, host) => {
     if (mounted) S.unmount(); // a second mount ends the first visit properly, saving it to its own host
     S.host = host;
+    if (S.console8 && (!consoleOwner || !sameRecord(consoleOwner, host))) {
+      S.console8.resetDraft();
+      consoleOwner = { host, hostId: orNull(host.id), generation: orNull(host.generation) };
+    }
     S.readOnly = null; // belongs to one mounted save; a later mount decides again
     visit++;
     latest = null; adopted = null;
@@ -154,8 +165,11 @@
     root.classList.toggle('assist', S.slice.settings.assist);
     const bar = root.appendChild(topBar());
     // The bar stays on screen, so whatever the keyboard reaches must stop below it, not under it. Its height changes with the window.
-    const keepBelow = () => { document.documentElement.style.scrollPaddingTop = bar.isConnected ? (bar.offsetHeight + 10) + 'px' : ''; };
-    if (window.ResizeObserver) new ResizeObserver(keepBelow).observe(bar);
+    const own = visit, active = () => mounted && visit === own;
+    const style = document.documentElement.style, priorPadding = style.scrollPaddingTop;
+    const keepBelow = () => { if (active() && bar.isConnected) style.scrollPaddingTop = (bar.offsetHeight + 10) + 'px'; };
+    const ro = window.ResizeObserver ? new ResizeObserver(keepBelow) : null;
+    if (ro) ro.observe(bar);
     keepBelow();
     root.appendChild(rack());
     main = h('main.its-main', { id: 'its-main' });
@@ -163,19 +177,31 @@
     root.appendChild(h('div.its-toasts', { id: 'its-toasts', 'aria-live': 'polite' }));
     if (!raf) raf = requestAnimationFrame(tick);
     // The first tap anywhere starts the audio engine, so sounds can be prepared before Play is pressed.
-    root.addEventListener('pointerdown', () => A.start(), { once: true, capture: true });
+    let recovery, notice, retry;
+    const wake = () => { if (active()) A.start(); };
+    const rearm = () => { if (active()) { soundArmed = false; wake(); } };
+    el.addEventListener('pointerdown', wake, { once: true, capture: true });
+    disposeMount = () => {
+      [recovery, notice, retry, volTimer].forEach(id => clearTimeout(id));
+      el.removeEventListener('pointerdown', wake, true);
+      el.removeEventListener('touchend', wake, true);
+      el.removeEventListener('pointerdown', rearm, true);
+      if (ro) ro.disconnect();
+      style.scrollPaddingTop = priorPadding;
+    };
     // iPhone: a call, Siri or switching apps can pause the sound engine ('interrupted'). When the page is
     // back, try to resume; if the browser wants a tap first, ask for one and resume on the next tap.
     if (soundWatch) document.removeEventListener('visibilitychange', soundWatch);
     if (offAudioState) offAudioState();
     soundWatch = () => {
-      if (document.hidden || !A.ctx || A.running() || !root) return;
+      if (!active() || document.hidden || !A.ctx || A.running()) return;
       A.resume();
-      setTimeout(() => {
-        if (document.hidden || A.running() || !root || soundArmed) return;
+      clearTimeout(recovery);
+      recovery = setTimeout(() => {
+        if (!active() || document.hidden || A.running() || soundArmed) return;
         soundArmed = true;
         ui.toast('Tap anywhere to turn the sound back on.');
-        root.addEventListener('pointerdown', () => { soundArmed = false; A.start(); }, { once: true, capture: true });
+        el.addEventListener('pointerdown', rearm, { once: true, capture: true });
       }, 300);
     };
     document.addEventListener('visibilitychange', soundWatch);
@@ -184,18 +210,19 @@
     playKey = onPlayKey;
     document.addEventListener('keydown', playKey);
     // Older iOS Safari (<13) has no Pointer Events; touchend covers the first tap there.
-    root.addEventListener('touchend', () => A.start(), { once: true, capture: true, passive: true });
+    el.addEventListener('touchend', wake, { once: true, capture: true, passive: true });
     // Fast close: flush changed studio data only while the venue is mounted.
     window.addEventListener('pagehide', onPageHide);
-    if (note) setTimeout(() => ui.toast(note, 'warn'), 50);
+    if (note) notice = setTimeout(() => { if (active()) ui.toast(note, 'warn'); }, 50);
     S.go('lobby');
     if (waiting) setStatus('saving');
     else if (start) {
-      setTimeout(() => ui.toast('Your last studio change had not been saved. It is back on screen and is being saved now.', 'warn'), 50);
+      retry = setTimeout(() => { if (active()) ui.toast('Your last studio change had not been saved. It is back on screen and is being saved now.', 'warn'); }, 50);
       S.persist();
     } else if (S.firstVisit && !S.readOnly) S.persist();
   };
   S.unmount = () => {
+    if (disposeMount) { disposeMount(); disposeMount = null; }
     if (playKey) { document.removeEventListener('keydown', playKey); playKey = null; }
     if (soundWatch) { document.removeEventListener('visibilitychange', soundWatch); soundWatch = null; }
     if (offAudioState) { offAudioState(); offAudioState = null; }
@@ -320,6 +347,7 @@
   }
   ui.live = (fn) => { screenFns.add(fn); return () => screenFns.delete(fn); };
   function leaveScreen() {
+    S.current = null;
     A.stopAll();
     screenFns = new Set();
     screenCleanup.forEach((fn) => { try { fn(); } catch (e) { console.error(e); } });
@@ -327,6 +355,12 @@
     ui.closeDialog();
   }
   ui.onLeave = (fn) => screenCleanup.push(fn);
+  // One replaceable deadline per indicator, owned by its screen.
+  ui.deadline = (fn, ms) => {
+    let timer;
+    ui.onLeave(() => clearTimeout(timer));
+    return () => { clearTimeout(timer); timer = setTimeout(fn, ms); };
+  };
 
   // ---------------------------------------------------------------------------
   // Navigation
@@ -349,7 +383,6 @@
     statusEl = h('span.its-status', { id: 'its-save-status', role: 'status' }, '');
     const vol = h('input', { type: 'range', min: 0, max: 100, step: 1, value: Math.round(A.listenVolume * 100), id: 'its-listen-vol', 'aria-describedby': 'its-listen-note' });
     const volOut = h('output', { for: 'its-listen-vol' }, Math.round(A.listenVolume * 100) + '%');
-    let volTimer = 0;
     vol.addEventListener('input', () => {
       A.setListenVolume(vol.value / 100);
       volOut.textContent = vol.value + '%';
@@ -918,6 +951,7 @@
       finish,
     };
     function finish(extra) {
+      const screen = S.current;
       A.stopAll();
       if (def.onFinish) def.onFinish(api);
       const before = S.save.rank(sl).index;
@@ -925,7 +959,7 @@
       const after = S.save.rank(sl);
       if (after.index > before) res.promoted = after.title;
       res.showcaseNow = after.showcase && res.first && S.ACTIVITY_IDS.filter((j) => sl.jobs[j] && sl.jobs[j].done).length === 12;
-      S.persist().then(() => S.go('done', { id, res, variant }));
+      S.persist().then(() => { if (S.current === screen) S.go('done', { id, res, variant }); });
     }
     def.mount(api);
   };
@@ -935,7 +969,7 @@
     const def = S.jobs[id];
     const wear = res.got.filter((r) => S.REWARDS[r] && S.REWARDS[r].kind === 'wearable');
     A.sfx('wrap');
-    if (res.got.length) setTimeout(() => A.sfx('reward'), 450);
+    if (res.got.length) ui.deadline(() => A.sfx('reward'), 450)();
     const burst = svg(`<svg class="its-burst" viewBox="0 0 200 120" aria-hidden="true">${Array.from({ length: 18 }, (_, k) => { const a = (k / 18) * Math.PI * 2, r = 40 + (k % 3) * 14; return `<circle cx="${(100 + Math.cos(a) * r).toFixed(1)}" cy="${(60 + Math.sin(a) * r * 0.55).toFixed(1)}" r="${3 + (k % 3)}" fill="${['#FFD166', '#FF5FAB', '#3AD4A9', '#8099FF'][k % 4]}" style="animation-delay:${(k % 6) * 60}ms"/>`; }).join('')}</svg>`);
     el.appendChild(burst);
     el.appendChild(h('section.its-done-screen',

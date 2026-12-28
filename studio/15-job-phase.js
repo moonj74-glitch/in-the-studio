@@ -137,12 +137,15 @@
       const flipBtn = h('button.btn.primary', { type: 'button', id: 'its-phase-flip', 'aria-pressed': 'false', dataset: { polarity: '1' } },
         '⚡ Mic B polarity: NORMAL (+)');
       let measureTimer = 0;
+      const screen = S.current;
+      ui.onLeave(() => clearTimeout(measureTimer));
       async function runMeasure() {
         if (st.measuring) return;
         st.measuring = true;
         dropOut.textContent = 'Measuring the monitor sum (offline render)…';
         try {
           const r = await S.phaseDrop();
+          if (screen !== S.current) return;
           st.drop = r;
           api.data.measuredDropDb = Math.round(r.dropDb * 10) / 10;
           dropOut.textContent = 'Measured at the monitor sum: in-phase ' + fmtDb(r.inPhaseDb) + ' → flipped ' + fmtDb(r.flippedDb) +
@@ -152,7 +155,7 @@
             fb.textContent = '✓ The measurement confirms it: the two mics cancelled. That is phase cancellation.';
           }
         } catch (e) {
-          dropOut.textContent = 'The measurement could not run in this browser: ' + e.message;
+          if (screen === S.current) dropOut.textContent = 'The measurement could not run in this browser: ' + e.message;
         } finally {
           st.measuring = false;
         }

@@ -70,11 +70,21 @@
 
       // Fingerprint of the recorded take (offline render of the recorder feed only), shown at the recorder.
       const fpOut = h('p.its-fingerprint', { id: 'its-fp', 'aria-live': 'polite' }, 'Take fingerprint: measuring…');
-      let baseFp = null;
+      let seq = 0;
+      const screen = S.current;
+      const failed = () => { fpOut.textContent = 'Could not measure the take. Try again.'; };
       async function fingerprint() { const buf = await A.render(build(true), A.data('juniper', 44100, A.lib.juniper).length / 44100, 44100); return A.fingerprint(buf); }
-      fingerprint().then((fp) => { baseFp = fp; fpOut.textContent = 'Take fingerprint before any repair: ' + fp.slice(0, 12); });
+      const baseline = fingerprint().catch(() => null);
+      baseline.then(fp => {
+        if (screen !== S.current || seq) return;
+        if (fp === null) failed();
+        else fpOut.textContent = 'Take fingerprint before any repair: ' + fp.slice(0, 12);
+      });
       async function checkSame() {
-        const fp = await fingerprint();
+        const mine = ++seq;
+        const [baseFp, fp] = await Promise.all([baseline, fingerprint().catch(() => null)]);
+        if (screen !== S.current || mine !== seq) return;
+        if (baseFp === null || fp === null) { failed(); api.goal('same', false); return; }
         const same = fp === baseFp;
         fpOut.textContent = 'Take fingerprint now: ' + fp.slice(0, 12) + (same ? ' — identical ✓ The recording didn\'t change.' : ' — different! The recorder feed was changed.');
         fpOut.classList.toggle('bad', !same);

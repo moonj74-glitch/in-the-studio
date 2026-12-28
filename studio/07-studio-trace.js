@@ -82,6 +82,7 @@
     stageSvg.setAttribute('aria-label', 'The signal path. Left and right arrows walk from the source to the output; Enter listens at the stage you are standing at.');
     const eng = stageSvg.querySelector('.its-w-eng');
     const pointer = stageSvg.querySelector('.its-w-point');
+    const hideHint = ui.deadline(() => pointer.setAttribute('opacity', '0'), 3500);
     const tagFlag = stageSvg.querySelector('.its-t-tag');
     const plug = stageSvg.querySelector('[data-scenefix="cable"]');
     const lever = stageSvg.querySelector('.its-t-lever');
@@ -168,7 +169,7 @@
         stBtns[t.station].classList.add('its-pulse');
         pointer.setAttribute('transform', `translate(${OBJ_X[t.station]} ${POINT_Y[t.station]})`);
         pointer.setAttribute('opacity', '1');
-        setTimeout(() => pointer.setAttribute('opacity', '0'), 3500);
+        hideHint();
       }
     } }, '💬 Benny, what should I look at?');
 
