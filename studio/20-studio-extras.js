@@ -104,7 +104,12 @@
         owned.length ? h('ul.its-gear', owned.map((id) => {
           const on = S.host.wardrobe.isWorn(id);
           return h('li', { dataset: { item: id } }, h('b', S.REWARDS[id].name), ' ', h('small.its-muted', S.REWARDS[id].slot),
-            h('button.btn.small' + (on ? '' : '.primary'), { type: 'button', dataset: { wear: id }, onclick: () => { if (on) S.host.wardrobe.unequip(id); else S.host.wardrobe.equip(id); S.persist(); renderLook(); } }, on ? 'Take off' : 'Wear'));
+            h('button.btn.small' + (on ? '' : '.primary'), { type: 'button', dataset: { wear: id }, onclick: () => {
+              if (on) S.host.wardrobe.unequip(id); else S.host.wardrobe.equip(id);
+              S.persist(); renderLook();
+              const next = Array.from(lookBox.querySelectorAll('[data-wear]')).find(b => b.dataset.wear === id);
+              if (next) next.focus();
+            } }, on ? 'Take off' : 'Wear'));
         })) : h('p.its-muted', 'No studio gear yet — finish your first job to earn engineer headphones.')));
     };
     const shelf = h('div.its-shelf');
@@ -154,11 +159,11 @@
           return h('label', spot.replace('-', ' ') + ' ', sel);
         })) : h('p.its-muted', 'Finish jobs to earn decorations.'));
     };
-    const libBox = h('div.its-lib');
+    const libBox = h('div.its-lib', { role: 'group', 'aria-label': 'Library', tabindex: '-1' });
     const renderLib = () => {
       S.clear(libBox);
       if (!sl.sessions.length) { libBox.appendChild(h('p.its-muted', 'Your saved mixes and session versions will appear here.')); return; }
-      sl.sessions.forEach((s) => { const broken = missingSong(s); libBox.appendChild(h('div.its-libitem', { dataset: { session: s.id } },
+      sl.sessions.forEach((s) => { const broken = missingSong(s); libBox.appendChild(h('div.its-libitem', { role: 'group', 'aria-label': s.title, dataset: { session: s.id } },
         h('div', h('b', s.title), h('small', ' · ' + save.KIND_NAMES[s.kind]),
           s.source ? h('small.its-muted', ' — copied from “' + s.source.songTitle + '”; the original stays untouched') : null,
           broken ? h('small.its-muted', ' — this copy\'s song data is missing, so it can\'t play') : null),
@@ -172,7 +177,7 @@
     };
     function removeSession(s) {
       ui.dialog({ title: 'Remove “' + s.title + '”?', body: h('p', 'This removes the studio session version only. ' + (s.source ? 'The original city song “' + s.source.songTitle + '” is not affected.' : '')),
-        actions: [h('button.btn', { onclick: () => ui.closeDialog() }, 'Keep it'), h('button.btn.danger', { onclick: () => { p.stop(); sl.sessions = sl.sessions.filter((x) => x.id !== s.id); ui.closeDialog(); S.persist(); renderLib(); } }, 'Remove')] });
+        actions: [h('button.btn', { onclick: () => ui.closeDialog() }, 'Keep it'), h('button.btn.danger', { onclick: () => { p.stop(); sl.sessions = sl.sessions.filter((x) => x.id !== s.id); ui.closeDialog(); S.persist(); renderLib(); libBox.focus(); } }, 'Remove')] });
     }
     const coll = h('div.its-collection');
     const renderColl = () => {
@@ -390,7 +395,10 @@
         renderScore();
         nextBtn.hidden = false;
       };
-      const nextBtn = h('button.btn.primary', { type: 'button', hidden: true, id: 'its-golden-next', onclick: () => { p.stop(); S.clear(box); ask(); } }, 'Next question →');
+      const nextBtn = h('button.btn.primary', { type: 'button', hidden: true, id: 'its-golden-next', onclick: () => {
+        p.stop(); S.clear(box); ask();
+        const heading = box.querySelector('h2'); heading.tabIndex = -1; heading.focus();
+      } }, 'Next question →');
       box.append(h('h2', q.q), h('div.row',
         h('button.btn.listen', { type: 'button', id: 'its-golden-a', onclick: () => p.play(a) }, '▶ Play A'),
         h('button.btn.listen', { type: 'button', id: 'its-golden-b', onclick: () => p.play(b) }, '▶ Play B')),
@@ -462,6 +470,8 @@
         S.mixer.ui(mix, { names, fx: true, onChange: () => { if (p.graph && p.graph.free) p.graph.set(mix); } }),
         status);
       checkOriginal();
+      const heading = body.querySelector('h2');
+      heading.tabIndex = -1; heading.focus();
     }
     async function newCityCopy(songId) {
       const song = S.host.songs.get(songId);
