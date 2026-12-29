@@ -82,6 +82,8 @@
       });
       async function checkSame() {
         const mine = ++seq;
+        api.goal('same', false);
+        fpOut.textContent = 'Take fingerprint: measuring…';
         const [baseFp, fp] = await Promise.all([baseline, fingerprint().catch(() => null)]);
         if (screen !== S.current || mine !== seq) return;
         if (baseFp === null || fp === null) { failed(); api.goal('same', false); return; }
