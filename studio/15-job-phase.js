@@ -92,8 +92,9 @@
   }
   // The job's measurement path (also used by tests/phase.js): render the same
   // graph in both polarities and return the measured levels and the drop in dB.
-  S.phaseDrop = async () => {
+  S.phaseDrop = async (current = () => true) => {
     const inPhaseDb = await measureAt(1);
+    if (!current()) return null;
     const flippedDb = await measureAt(-1);
     return { inPhaseDb, flippedDb, dropDb: inPhaseDb - flippedDb };
   };
@@ -140,11 +141,11 @@
       const screen = S.current;
       ui.onLeave(() => clearTimeout(measureTimer));
       async function runMeasure() {
-        if (st.measuring) return;
+        if (st.measuring || screen !== S.current) return;
         st.measuring = true;
         dropOut.textContent = 'Measuring the monitor sum (offline render)…';
         try {
-          const r = await S.phaseDrop();
+          const r = await S.phaseDrop(() => screen === S.current);
           if (screen !== S.current) return;
           st.drop = r;
           api.data.measuredDropDb = Math.round(r.dropDb * 10) / 10;
