@@ -425,7 +425,7 @@
     const setPref = (k, v) => {
       const next = clone(env.data); next.prefs = Object.assign({}, next.prefs, { [k]: v });
       const r = H.write(next);
-      if (!r.ok) { toast('Not saved: ' + r.reason, 'warn'); return; }
+      if (!r.ok) { document.getElementById('h-pref-motion').checked = reduceMotionOn(prefs); toast('Not saved: ' + r.reason, 'warn'); return; }
       applyPrefs(); toast('Saved.');
     };
     el.appendChild(h('main.h-home',
