@@ -352,6 +352,9 @@
     screenFns = new Set();
     screenCleanup.forEach((fn) => { try { fn(); } catch (e) { console.error(e); } });
     screenCleanup = [];
+    // A stopped capture never calls its normal end handler.
+    const rec = root && root.querySelector('#its-rec');
+    if (rec) rec.classList.remove('on');
     ui.closeDialog();
   }
   ui.onLeave = (fn) => screenCleanup.push(fn);
