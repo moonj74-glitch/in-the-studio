@@ -123,7 +123,8 @@
         return true;
       };
       const keepWip = () => { clearTimeout(wipTimer); wipTimer = 0; if (stashWip()) S.persist(); };
-      const wipSoon = () => { if (finaleDone || !captured) return; clearTimeout(wipTimer); wipTimer = setTimeout(keepWip, 1500); };
+      // Debounce storage, not the in-memory snapshot read by the pagehide flush.
+      const wipSoon = () => { if (!stashWip()) return; clearTimeout(wipTimer); wipTimer = setTimeout(keepWip, 1500); };
       api._finaleDone = () => {
         finaleDone = true; clearTimeout(wipTimer); wipTimer = 0;
         delete api.data.wip;
