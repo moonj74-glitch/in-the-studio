@@ -374,6 +374,7 @@
         if (!r.ok) { alertBox('Not saved: ' + r.reason + (r.damaged ? '.' : '. Nothing was changed.')); return; }
         showMap(); toast('Saved.');
       }, 'Save changes', h('button.btn', { onclick: () => showMap() }, 'Cancel')))));
+    el.querySelector('#h-name').focus();
   }
   // Only studio gear this version knows (a newer backup or tab may name gear this build doesn't have).
   const wornIds = (d) => Object.values((d.wardrobe && d.wardrobe.worn) || {}).filter((x) => typeof x === 'string' && x.startsWith('wear.') && S.REWARDS[x]);
@@ -465,6 +466,8 @@
         studio ? h('div.h-row', h('button.btn.small', { id: 'h-reset-studio', onclick: confirmResetStudio }, 'Reset studio progress…')) : null),
       h('footer.h-foot', 'In the Studio ' + S.VERSION + ' · runs entirely in this browser · no microphone, uploads or accounts')));
     showUnsaved();
+    const heading = el.querySelector('h1');
+    if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
   }
   // Reduce motion: the player's own choice wins. Until they choose, follow the device setting.
   const deviceReducesMotion = () => { try { return Boolean(globalThis.matchMedia && globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; } };
