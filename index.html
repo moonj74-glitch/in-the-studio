@@ -9,6 +9,19 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
+<script>
+  function studioLoadError(e) {
+    if (e.target.tagName === 'SCRIPT' || e.target.rel === 'stylesheet') window.studioIncomplete = true;
+  }
+  window.addEventListener('error', studioLoadError, true);
+  document.addEventListener('DOMContentLoaded', function () {
+    window.removeEventListener('error', studioLoadError, true);
+    if (!window.studioIncomplete) return;
+    const app = document.getElementById('h-app');
+    app.setAttribute('role', 'alert');
+    app.textContent = 'Something went wrong';
+  });
+</script>
 <link rel="stylesheet" href="studio/studio.css">
 <style>
   /* Harness-only styles (the stand-in city map, profile tools and restore dialogs). */

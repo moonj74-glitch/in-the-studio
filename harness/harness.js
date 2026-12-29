@@ -271,6 +271,7 @@
   // ---------------------------------------------------------------------------
   const app = () => document.getElementById('h-app');
   function boot() {
+    if (window.studioIncomplete) return;
     const raw = readRaw(KEY);
     env = parseEnv(raw);
     unreadable = raw && !env ? raw : null;
