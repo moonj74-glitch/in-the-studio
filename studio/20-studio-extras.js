@@ -291,7 +291,9 @@
       if (g === 'comp') ctrls.append(mk('comp', 'threshold', 'Threshold', -50, 0, 1, (v) => v + ' dB'), mk('comp', 'ratio', 'Ratio', 1, 20, 0.5, (v) => v + ':1'), mk('comp', 'attack', 'Attack', 0.001, 0.08, 0.001, ms), mk('comp', 'release', 'Release', 0.02, 1, 0.01, ms),
         reductionMeter || (reductionMeter = ui.meter('Gain reduction', () => (p.playing && p.graph && p.graph.reduction ? p.graph.reduction() : 0), { gr: true })));
     };
-    const saveExp = () => {
+    let experiment = 0;
+    const saveExp = async () => {
+      const request = ++experiment;
       if (!p.playing || playedWith !== st.fx) { fb.textContent = 'Play your experiment with this effect first, then save it.'; return; }
       const sl = S.slice;
       const before = Object.keys(sl.flags).length;
@@ -306,8 +308,10 @@
       else { fb.textContent = 'Turn the effect up a bit so it\'s clearly audible, then save.'; return; }
       const got = save.settle(sl);
       ui.announceRewards(got);
-      fb.textContent = msg + (Object.keys(sl.flags).length > before ? ' New discovery logged!' : '') + (got.length ? ' ' + got.map(ui.rewardName).join(', ') + '!' : '');
-      S.persist();
+      const detail = msg + (Object.keys(sl.flags).length > before ? ' New discovery logged!' : '') + (got.length ? ' ' + got.map(ui.rewardName).join(', ') + '!' : '');
+      fb.textContent = 'Saving…';
+      const result = await S.persist();
+      if (request === experiment && fb.isConnected) fb.textContent = result && result.ok ? detail : '';
     };
     renderCtrls();
     el.appendChild(h('section.its-labscreen',
