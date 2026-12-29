@@ -274,17 +274,20 @@
       const fb = h('p.its-feedback', { 'aria-live': 'polite' });
       const spreadOut = h('p.its-spread', { 'aria-live': 'polite' });
       let measureTimer = 0; let seq = 0; let measuring = false;
+      const measurementOwner = S.current;
       // The dry (bypassed) take never changes, so it is rendered once per visit; only the compressed take is
       // rendered again when a control moves. The compressor is held neutral in the dry render.
       let dryJob = null;
       const dryRender = () => dryJob || (dryJob = A.render(build({ once: true, force: { bypass: true, matchGain: 1, threshold: 0, ratio: 1, attack: 0.003, release: 0.25 } }), DUR)
         .catch((e) => { dryJob = null; throw e; }));
       async function measure() {
+        if (measurementOwner !== S.current) return;
         const my = ++seq;
         setMeasuring(true);
         let dry, wet;
         try {
           dry = await dryRender();
+          if (my !== seq || measurementOwner !== S.current) return;
           wet = await A.render(build({ once: true, force: { bypass: false } }), DUR);
         } catch (e) {
           if (my === seq) setMeasuring(false); // never leave the bypass locked; it keeps the last matched level
