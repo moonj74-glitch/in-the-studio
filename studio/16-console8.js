@@ -675,6 +675,9 @@
     }
 
     function renderBody() {
+      const active = document.activeElement;
+      const controls = 'button, input, select';
+      const index = body.contains(active) ? Array.from(body.querySelectorAll(controls)).indexOf(active) : -1;
       clear(body);
       const grid = h('div.its-c8-strips');
       for (let i = 0; i < N_TRACKS; i++) grid.appendChild(stripUI(i));
@@ -682,6 +685,12 @@
       body.appendChild(busSection());
       body.appendChild(rackSection());
       body.appendChild(saveSection());
+      if (index >= 0) {
+        const next = active.dataset.c8Load
+          ? Array.from(body.querySelectorAll('[data-c8-load]')).find(b => b.dataset.c8Load === active.dataset.c8Load)
+          : body.querySelectorAll(controls)[index];
+        if (next) next.focus({ preventScroll: true });
+      }
     }
     rerender = renderBody;
     renderBody();
