@@ -87,12 +87,21 @@
     // If this write fails, the save kept for "Recover" goes back to the one it was.
     const oldPrev = readRaw(PREV);
     if (oldPrev === undefined) return { ok: false, reason: blocked };
-    const putPrevBack = () => { if (readRaw(PREV) === oldPrev) return; try { if (oldPrev !== null) s.setItem(PREV, oldPrev); else s.removeItem(PREV); } catch (e) { /* the save in use is untouched either way */ } };
+    let changedPrev = false;
+    const putPrevBack = () => {
+      if (!changedPrev || readRaw(PREV) === oldPrev) return true;
+      try { if (oldPrev !== null) s.setItem(PREV, oldPrev); else s.removeItem(PREV); } catch (e) { return false; }
+      return readRaw(PREV) === oldPrev;
+    };
     try {
-      if (stored && opts && opts.keepPrev) rawWrite(PREV, storedRaw); // only a save that can be read is worth recovering
+      if (stored && opts && opts.keepPrev) {
+        rawWrite(PREV, storedRaw);
+        changedPrev = true;
+        if (readRaw(PREV) !== storedRaw) throw new Error('storage did not confirm the write (read-back mismatch)');
+      }
       rawWrite(KEY, text);
     } catch (e) {
-      putPrevBack();
+      if (!putPrevBack()) return { ok: false, damaged: true, reason: 'storage did not confirm the write (read-back mismatch)' };
       return { ok: false, reason: e && e.name === 'QuotaExceededError' ? 'browser storage is full' : 'storage refused the write (' + (e && e.message) + ')' };
     }
     const back = readRaw(KEY);
@@ -109,7 +118,7 @@
         return { ok: false, damaged: true, reason: why };
       }
       if (restored !== storedRaw) return { ok: false, damaged: true, reason: why + ', and ' + (storedRaw !== null ? 'the previous save could not be put back' + (stored && opts && opts.keepPrev && readRaw(PREV) === storedRaw ? ', but a copy of it is kept: use "Recover the save from before the last restore"' : '') : 'the broken piece could not be removed') + '. Keep this page open and download a backup now' };
-      putPrevBack();
+      if (!putPrevBack()) return { ok: false, damaged: true, reason: why };
       return { ok: false, reason: why + (storedRaw !== null ? '; the previous save was put back' : '; nothing was saved') };
     }
     env = next;
@@ -688,8 +697,8 @@
     if (!prev) { toast('No previous save to recover.'); return; }
     const curRaw = readRaw(KEY);
     if (curRaw === undefined) { toast(blocked, 'warn'); return; }
-    const res = H.write(prev.data, { keepPrev: false, kind: 'recover' });
-    if (res.ok) { generation++; const readable = Boolean(parseEnv(curRaw)); if (readable) { try { ls().setItem(PREV, curRaw); } catch (e) { /* the recovered save is in place either way */ } } showMap(); toast(readable ? 'Recovered the save from before the restore. (The restored one is now the recoverable copy.)' : 'Recovered your earlier save. A copy of the damaged one was kept.'); }
+    const res = H.write(prev.data, { keepPrev: true, kind: 'recover' });
+    if (res.ok) { generation++; const readable = Boolean(parseEnv(curRaw)); showMap(); toast(readable ? 'Recovered the save from before the restore. (The restored one is now the recoverable copy.)' : 'Recovered your earlier save. A copy of the damaged one was kept.'); }
     else toast('Could not recover: ' + res.reason, 'warn');
   }
 
