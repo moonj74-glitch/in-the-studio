@@ -613,12 +613,13 @@
   // ---------------------------------------------------------------------------
   const allPlayers = new Set();
   A.player = (name) => {
-    let cur = null;
+    let cur = null, disposed = false;
     const p = {
       name,
       get playing() { return Boolean(cur); },
       get graph() { return cur && cur.g; },
       play(build, opts) {
+        if (disposed) return null;
         const ctx = A.start();
         if (!ctx) return null;
         p.stop(true);
@@ -650,7 +651,7 @@
       },
       elapsed() { return cur && A.ctx ? A.ctx.currentTime - cur.started : 0; },
       // Stop and forget this player (called when its screen is left, so players don't pile up).
-      dispose() { p.stop(true); allPlayers.delete(p); },
+      dispose() { disposed = true; p.stop(true); allPlayers.delete(p); },
     };
     allPlayers.add(p);
     return p;
