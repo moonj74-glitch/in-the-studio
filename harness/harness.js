@@ -37,7 +37,9 @@
   // Storage with stale-tab protection and read-back confirmation
   // ---------------------------------------------------------------------------
   const ls = () => { try { return globalThis.localStorage; } catch (e) { return null; } };
-  const readRaw = (k) => { const s = ls(); if (!s) return null; try { return s.getItem(k); } catch (e) { return null; } };
+  // null means absent; undefined means we could not look.
+  const readRaw = (k) => { try { return ls().getItem(k); } catch (e) { return undefined; } };
+  const blocked = 'browser storage is blocked';
   const parseEnv = (raw) => { if (!raw) return null; try { const e = JSON.parse(raw); return e && e.format === H.FORMAT && Number.isInteger(e.rev) && e.data && typeof e.data === 'object' && e.data.character ? e : null; } catch (e) { return null; } };
   function rawWrite(k, v) {
     if (test.failWrites > 0) { test.failWrites--; const e = new Error('The quota has been exceeded.'); e.name = 'QuotaExceededError'; throw e; }
@@ -50,6 +52,7 @@
     for (let n = 1; n < 50; n++) {
       const k = n === 1 ? DAMAGED : DAMAGED + '-' + n;
       const there = readRaw(k);
+      if (there === undefined) return undefined;
       if (there === raw) return true;
       if (there !== null) continue;
       try { rawWrite(k, raw); } catch (e) { return false; }
@@ -70,16 +73,20 @@
     if (!s) return { ok: false, reason: 'browser storage is blocked' };
     if (stale) return STALE;
     const storedRaw = readRaw(KEY);
+    if (storedRaw === undefined) return { ok: false, reason: blocked };
     const stored = parseEnv(storedRaw);
     const myRev = env ? env.rev : 0;
     if (stored && stored.rev !== myRev) { markStale(); return STALE; }
-    if (storedRaw && !stored && !(unreadableTaken && storedRaw === unreadable) && !keepAside(storedRaw)) {
-      return { ok: false, unreadable: true, reason: 'the save already here can’t be read, and there was no room to keep a copy of it, so it was not written over. Download it first' };
+    if (storedRaw && !stored && !(unreadableTaken && storedRaw === unreadable)) {
+      const kept = keepAside(storedRaw);
+      if (kept === undefined) return { ok: false, reason: blocked };
+      if (!kept) return { ok: false, unreadable: true, reason: 'the save already here can’t be read, and there was no room to keep a copy of it, so it was not written over. Download it first' };
     }
     const next = { format: H.FORMAT, fv: H.FV, rev: (stored ? stored.rev : 0) + 1, savedAt: Date.now(), tab: H.TAB, kind: (opts && opts.kind) || 'save', data };
     const text = JSON.stringify(next);
     // If this write fails, the save kept for "Recover" goes back to the one it was.
     const oldPrev = readRaw(PREV);
+    if (oldPrev === undefined) return { ok: false, reason: blocked };
     const putPrevBack = () => { if (readRaw(PREV) === oldPrev) return; try { if (oldPrev !== null) s.setItem(PREV, oldPrev); else s.removeItem(PREV); } catch (e) { /* the save in use is untouched either way */ } };
     try {
       if (stored && opts && opts.keepPrev) rawWrite(PREV, storedRaw); // only a save that can be read is worth recovering
@@ -93,9 +100,15 @@
       const theirs = parseEnv(back);
       if (theirs && theirs.tab !== H.TAB) { putPrevBack(); markStale(); return STALE; } // another tab saved in between: that save stays
       // Put back what was there (nothing, for a first save), then look again: the message says only what is true.
-      try { if (storedRaw !== null) s.setItem(KEY, storedRaw); else s.removeItem(KEY); } catch (e) { /* looked at next */ }
+      let rollbackFailed = false;
+      try { if (storedRaw !== null) s.setItem(KEY, storedRaw); else s.removeItem(KEY); } catch (e) { rollbackFailed = true; }
       const why = 'storage did not confirm the write (read-back mismatch)';
-      if (readRaw(KEY) !== storedRaw) return { ok: false, damaged: true, reason: why + ', and ' + (storedRaw !== null ? 'the previous save could not be put back' + (stored && opts && opts.keepPrev && readRaw(PREV) === storedRaw ? ', but a copy of it is kept: use "Recover the save from before the last restore"' : '') : 'the broken piece could not be removed') + '. Keep this page open and download a backup now' };
+      const restored = readRaw(KEY);
+      if (restored === undefined) {
+        if (!rollbackFailed) putPrevBack();
+        return { ok: false, damaged: true, reason: why };
+      }
+      if (restored !== storedRaw) return { ok: false, damaged: true, reason: why + ', and ' + (storedRaw !== null ? 'the previous save could not be put back' + (stored && opts && opts.keepPrev && readRaw(PREV) === storedRaw ? ', but a copy of it is kept: use "Recover the save from before the last restore"' : '') : 'the broken piece could not be removed') + '. Keep this page open and download a backup now' };
       putPrevBack();
       return { ok: false, reason: why + (storedRaw !== null ? '; the previous save was put back' : '; nothing was saved') };
     }
@@ -273,6 +286,7 @@
   function boot() {
     if (window.studioIncomplete) return;
     const raw = readRaw(KEY);
+    if (raw === undefined) { clear(app()).appendChild(h('p.h-card', { role: 'alert' }, blocked)); return; }
     env = parseEnv(raw);
     unreadable = raw && !env ? raw : null;
     const pl = document.getElementById('h-profile'); if (pl) pl.textContent = H.profile === 'A' ? '' : 'Profile ' + H.profile;
@@ -565,7 +579,9 @@
   };
 
   function downloadBackup() {
-    const fresh = parseEnv(readRaw(KEY));
+    const raw = readRaw(KEY);
+    if (raw === undefined) { toast(blocked, 'warn'); return; }
+    const fresh = parseEnv(raw);
     if (!fresh) { toast('Nothing saved yet.'); return; }
     // A studio change that storage refused is only in this tab. Put it in the file too, unless newer progress from another tab is stored.
     const kept = !stale && env && fresh.rev === env.rev ? S.unsavedFor(host()) : null;
@@ -640,7 +656,6 @@
     const res = H.write(clone(data), { keepPrev: true, kind: 'restore' });
     if (!res.ok) { dialog('Restore did not complete', h('p', { id: 'h-restore-error' }, (res.damaged ? '' : 'Nothing was replaced: ') + res.reason + '.'), [h('button.btn.primary', { onclick: closeDialog }, 'OK')]); return; }
     generation++;
-    env = parseEnv(readRaw(KEY));
     showMap();
     toast('Restore complete — storage confirmed the write (revision ' + env.rev + ').', 'ok');
   }
@@ -663,14 +678,16 @@
     const res = H.write(next, { keepPrev: true, kind: 'reset-studio' });
     if (!res.ok) { dialog('Reset did not complete', h('p', { id: 'h-reset-error' }, (res.damaged ? '' : 'Nothing was changed: ') + res.reason + '.'), [h('button.btn.primary', { onclick: closeDialog }, 'OK')]); return; }
     generation++; // a studio change still waiting to be saved belongs to the studio that was just reset
-    env = parseEnv(readRaw(KEY));
     showMap();
     toast('Studio progress reset. Your engineer and songs are unchanged.', 'ok');
   }
   function recoverPrev() {
-    const prev = parseEnv(readRaw(PREV));
+    const prior = readRaw(PREV);
+    if (prior === undefined) { toast(blocked, 'warn'); return; }
+    const prev = parseEnv(prior);
     if (!prev) { toast('No previous save to recover.'); return; }
     const curRaw = readRaw(KEY);
+    if (curRaw === undefined) { toast(blocked, 'warn'); return; }
     const res = H.write(prev.data, { keepPrev: false, kind: 'recover' });
     if (res.ok) { generation++; const readable = Boolean(parseEnv(curRaw)); if (readable) { try { ls().setItem(PREV, curRaw); } catch (e) { /* the recovered save is in place either way */ } } showMap(); toast(readable ? 'Recovered the save from before the restore. (The restored one is now the recoverable copy.)' : 'Recovered your earlier save. A copy of the damaged one was kept.'); }
     else toast('Could not recover: ' + res.reason, 'warn');
