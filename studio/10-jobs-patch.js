@@ -32,7 +32,7 @@
     ],
     reed: [
       'Two separate feeds leave the same channel. The **record feed** goes to the recorder. The **cue feed** (a "send") goes to the performer\'s headphones. You can change one without touching the other.',
-      'The recorder fingerprint is a number worked out from thousands of points along the recorded take. If the recording changed, the fingerprint would change too.',
+      'The recorder fingerprint is a number worked out from thousands of points along the recorded take. If the recording changed, the fingerprint would almost surely change too.',
       'When you unplug the cue cable, the take still records perfectly. Only the singer loses her monitor. That\'s why "the meter is moving" didn\'t mean "she can hear it".',
     ],
     learned: ['A channel can feed **two places at once**: the recorder and a headphone (cue) mix.', 'Follow the **lights** stage by stage to find where sound stops.', 'Fixing the monitor feed doesn\'t change the **recorded take**.'],
