@@ -603,7 +603,9 @@
     // Remember when (shown on the Saves card). Only if this tab is current; the backup itself is already made.
     if (!stale && env && env.rev === fresh.rev) {
       const next = clone(env.data); next.prefs = Object.assign({}, next.prefs, { lastBackup: Date.now() });
-      if (H.write(next).ok) { const lb = document.getElementById('h-last-backup'); if (lb) lb.textContent = 'Last backup downloaded ' + new Date(next.prefs.lastBackup).toLocaleString() + '.'; }
+      const result = H.write(next);
+      if (result.ok) { const lb = document.getElementById('h-last-backup'); if (lb) lb.textContent = 'Last backup downloaded ' + new Date(next.prefs.lastBackup).toLocaleString() + '.'; }
+      else toast('Not saved: ' + result.reason, 'warn');
     }
   }
   // What this tab has, unsaved studio change included, as an ordinary backup file. Storage is not touched.
