@@ -958,8 +958,13 @@
       flag(fid) { if (S.save.flag(sl, fid)) { const got = S.save.settle(sl); ui.announceRewards(got); S.persist(); } },
       finish,
     };
+    const screen = S.current;
+    let finishing = false;
     function finish(extra) {
-      const screen = S.current;
+      if (finishing || S.current !== screen) return;
+      finishing = true;
+      wrapBtn.disabled = true;
+      floatWrap.hidden = true;
       A.stopAll();
       if (def.onFinish) def.onFinish(api);
       const before = S.save.rank(sl).index;
