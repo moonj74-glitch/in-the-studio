@@ -55,9 +55,10 @@ const save = (p, prof) => p.evaluate((k) => JSON.parse(localStorage.getItem(k)),
   const lit = await p.$eval('[data-jack="cueA"]', (b) => b.classList.contains('lit'));
   const dark = !(await p.$eval('[data-jack="hp"]', (b) => b.classList.contains('lit')));
   log(lit && dark, 'Patch wall close-up: Cue send A light is on, Headphone amp IN light is off');
-  await drag(p, 'cueA', 'hp'); await sleep(900);
-  log(await met(p, 'patch') && await met(p, 'trace') && await stageHas(p, 'sig-hp') && /There I am/.test(await bubble(p)), 'Dragging the cue cable to the headphone amp restores her feed; the wire lights and Juniper reacts');
-  const hpDb = await p.evaluate(() => { const t = document.querySelector('.its-w-stage'); return t.classList.contains('sig-hp'); });
+  await drag(p, 'cueA', 'hp');
+  // The phrase has rests longer than the lamp hold. Observe a lit frame, not one arbitrary instant.
+  const heard = await p.waitForSelector('.its-w-stage.sig-hp', { state: 'attached', timeout: 4000 }).then(() => true, () => false);
+  log(await met(p, 'patch') && await met(p, 'trace') && heard && /There I am/.test(await bubble(p)), 'Dragging the cue cable to the headphone amp restores her feed; the wire lights and Juniper reacts');
   const sameMet = await met(p, 'same', 15000);
   await p.click('#its-st-rec');
   log(sameMet && /identical/.test(await p.textContent('#its-fp')), 'At the recorder: the take fingerprint is identical after the repair');
