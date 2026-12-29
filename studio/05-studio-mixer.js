@@ -74,7 +74,7 @@
     const strips = opts.names.map((name) => {
       const c = mix.channels[name];
       const lab = (opts.labels && opts.labels[name]) || mixer.NAMES[name] || name;
-      const el = h('div.its-strip', { dataset: { ch: name } }, h('h4', lab));
+      const el = h('div.its-strip', { role: 'group', 'aria-label': lab, dataset: { ch: name } }, h('h4', lab));
       el.appendChild(ui.slider({ key: name + '.gain', label: 'Level', min: -24, max: 9, step: 0.5, bigStep: 1, value: c.gain, fmt: (v) => (v > 0 ? '+' : '') + v + ' dB', onInput: (v) => { c.gain = v; changed(); } }).el);
       if (show.pan) el.appendChild(ui.slider({ key: name + '.pan', label: 'Pan', min: -1, max: 1, step: 0.05, bigStep: 0.1, value: c.pan, fmt: (v) => (Math.abs(v) < 0.03 ? 'Centre' : (v < 0 ? 'L ' : 'R ') + Math.round(Math.abs(v) * 100)), onInput: (v) => { c.pan = v; changed(); } }).el);
       if (show.eq) {

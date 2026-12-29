@@ -444,7 +444,7 @@
         h('p.small', 'In the studio, Free Mix can open any of these as a separate session version. The originals here never change.'),
         h('ul.h-songs', d.songs.map((sg) => {
           const b = h('button.btn.small', { type: 'button', dataset: { song: sg.id }, onclick: () => playSong(sg, b) }, '▶ Play');
-          return h('li.h-song', h('span', h('b', sg.title), h('small', ' · ' + sg.bpm + ' BPM')), b);
+          return h('li.h-song', { role: 'group', 'aria-label': sg.title }, h('span', h('b', sg.title), h('small', ' · ' + sg.bpm + ' BPM')), b);
         }))),
       h('section.h-card', h('h2', 'Settings'),
         h('label.h-check', h('input', { type: 'checkbox', id: 'h-pref-motion', checked: reduceMotionOn(prefs), onchange: (e) => setPref('reducedMotion', e.target.checked) }), h('span', 'Reduce motion (no spinning reels, blinking lights or animated scopes)')),

@@ -841,7 +841,7 @@
     const rec = S.slice.jobs[id];
     const done = rec && rec.done;
     const locked = id !== 'first' && !firstDone;
-    return h('div.its-card' + (done ? '.done' : ''), { dataset: { job: id } },
+    return h('div.its-card' + (done ? '.done' : ''), { role: 'group', 'aria-label': def.title, dataset: { job: id } },
       h('div.its-card-top', h('span.its-chip', S.ROOMS[def.room].name), done ? h('span.its-done', '✓ ×' + rec.plays) : h('span.its-new', 'NEW')),
       h('h3', def.title),
       h('p.its-card-req', '“' + def.request + '”'),

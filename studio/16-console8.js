@@ -544,7 +544,7 @@
     function stripUI(i) {
       const t = state.tracks[i];
       const key = trackKey(i);
-      const card = h('div.its-strip.its-c8-strip', { dataset: { track: key } }, h('h4', TRACK_LABEL(i)));
+      const card = h('div.its-strip.its-c8-strip', { role: 'group', 'aria-label': TRACK_LABEL(i), dataset: { track: key } }, h('h4', TRACK_LABEL(i)));
       const sel = h('select.its-c8-srcsel', { 'aria-label': TRACK_LABEL(i) + ' source', dataset: { srcsel: key } });
       sel.appendChild(h('option', { value: '' }, '— silent —'));
       LOOP_KEYS.forEach((k) => sel.appendChild(h('option', { value: 'loop:' + k }, '♪ ' + LOOPS[k].label)));
@@ -585,7 +585,7 @@
       RACK_ORDER.forEach((id) => {
         const def = RACK_DEFS.get(id);
         const p = rackParams(id);
-        const card = h('div.its-strip.its-c8-rackslot', { dataset: { rack: id } }, h('h4', def.label));
+        const card = h('div.its-strip.its-c8-rackslot', { role: 'group', 'aria-label': def.label, dataset: { rack: id } }, h('h4', def.label));
         card.appendChild(ui.check('On', p.on, (v) => { p.on = v; pushRack(id); }));
         def.controls.forEach((c) => {
           card.appendChild(ui.slider({ key: 'rack.' + id + '.' + c.key, label: c.label, min: c.min, max: c.max, step: c.step, value: p[c.key], fmt: c.fmt, onInput: (v) => { p[c.key] = v; pushRack(id); } }).el);
