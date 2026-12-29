@@ -300,7 +300,7 @@
         drawPic(); unlock(); wipSoon();
       };
       const s4 = step(4, 'Mix it', [
-        h('div.row', h('button.btn.listen', { type: 'button', id: 'its-fin-playmix', onclick: () => { libPlaying = null; p.play((ctx, t0) => Object.assign(mixer().graph(stems(), mix)(ctx, t0), { mixing: true })); } }, '▶ Play the mix (loops)'), h('button.btn.small', { type: 'button', onclick: () => p.stop() }, '■ Stop')),
+        h('div.row', h('button.btn.listen', { type: 'button', id: 'its-fin-playmix', onclick: () => { if (!captured) return; libPlaying = null; p.play((ctx, t0) => Object.assign(mixer().graph(stems(), mix)(ctx, t0), { mixing: true })); } }, '▶ Play the mix (loops)'), h('button.btn.small', { type: 'button', onclick: () => p.stop() }, '■ Stop')),
         mixer().ui(mix, { names: ['vox', 'gtr', 'bass', 'drums'], fx: true, onChange: mixCheck, meter: (n) => (p.playing && p.graph && p.graph.taps && p.graph.taps[n] ? p.graph.taps[n]() : -90) }),
         h('h3', 'Mara\'s request'), mixFb]);
 
