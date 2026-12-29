@@ -624,9 +624,15 @@
       if (stale()) return;
       if (!admitted) { saveStatus = S.LIBRARY_FULL; renderBody(); return; }
       editingId = sess.id;
-      editingTitle = title;
+      if (typedTitle({ value: editingTitle }) === title) editingTitle = title;
       const r = await S.persist();
       if (stale()) return;
+      if (r && r.ok && (typedTitle({ value: editingTitle }) !== title ||
+          JSON.stringify(C8.serialize(state)) !== JSON.stringify(payload))) {
+        saveStatus = '';
+        renderBody();
+        return;
+      }
       saveStatus = r && r.ok ? '✓ Saved “' + title + '” (storage confirmed).' + (kept ? ' “' + kept.title + '” is still in your library.' : '') : 'Not saved: ' + ((r && r.reason) || 'unknown');
       renderBody();
     }
@@ -644,7 +650,11 @@
         otherBtn.hidden = !o;
         otherBtn.textContent = !o ? '' : isNew() ? 'Rename “' + o.title + '” and save over it' : 'Save as a new session';
       };
-      titleInput.addEventListener('input', () => { editingTitle = titleInput.value; label(); });
+      titleInput.addEventListener('input', () => {
+        editingTitle = titleInput.value;
+        saveStatus = statusEl.textContent = '';
+        label();
+      });
       label();
       const list = h('div.its-c8-sessions', { id: 'its-c8-sessions' });
       const mine = S.slice.sessions.filter((s) => s.kind === 'console8');
