@@ -1,4 +1,4 @@
-# In the Studio 0.11.7
+# In the Studio 0.11.8
 
 **In the Studio** is a recording-engineer game. It is a complete standalone app with no Riff City dependency. You make an engineer, then work through thirteen studio jobs — plus a bonus phase job — across five rooms, collect gear and Sound Eggs, and save your own mixes. It runs entirely in the browser, works offline once opened from a local address, and can be installed as an app.
 
@@ -32,6 +32,14 @@ Use headphones or decent speakers. Every sound is synthesized locally. Nothing u
 4. Press **▶ Roll the take**, then walk to the recorder, the booth and the patch wall.
 
 Benny's hint button is on the right. All other jobs unlock once you finish the first one, and the lobby's **Up next** card suggests a good order.
+
+## New in 0.11.8 (2026-12-28)
+
+Twenty repairs by Perplexity (job 08, second round), read and put into this version by Claude, Opus 5.6 (claude-opus-5-6). A game
+file that does not arrive, or a save that cannot be read for a moment, is never taken for "no save yet"; the page says so and
+offers Reload. The last mix edits of the Finale are kept when the page closes. A finish counts once. The Lab says "saved" only
+when it is. Keyboard focus stays where the work is. Changed on the way in: with storage blocked altogether the studio still opens
+(it would not have), and a returning player's page leaves the focus at the top. Six teaching lines corrected. Test: `tests/start08.js`.
 
 ## New in 0.11.7 (2026-12-28)
 

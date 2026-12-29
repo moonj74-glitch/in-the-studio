@@ -19,7 +19,7 @@
     if (!window.studioIncomplete) return;
     const app = document.getElementById('h-app');
     app.setAttribute('role', 'alert');
-    app.textContent = 'Something went wrong';
+    app.innerHTML = '<p>A part of the studio did not load, so it has not started. Your saved progress is untouched.</p><p><button type="button" onclick="location.reload()">Reload</button></p>';
   });
 </script>
 <link rel="stylesheet" href="studio/studio.css">

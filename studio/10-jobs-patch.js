@@ -32,7 +32,7 @@
     ],
     reed: [
       'Two separate feeds leave the same channel. The **record feed** goes to the recorder. The **cue feed** (a "send") goes to the performer\'s headphones. You can change one without touching the other.',
-      'The recorder fingerprint is a number made from every sample of the recorded take. If even one sample changed, the fingerprint would change.',
+      'The recorder fingerprint is a number worked out from thousands of points along the recorded take. If the recording changed, the fingerprint would change too.',
       'When you unplug the cue cable, the take still records perfectly. Only the singer loses her monitor. That\'s why "the meter is moving" didn\'t mean "she can hear it".',
     ],
     learned: ['A channel can feed **two places at once**: the recorder and a headphone (cue) mix.', 'Follow the **lights** stage by stage to find where sound stops.', 'Fixing the monitor feed doesn\'t change the **recorded take**.'],
@@ -276,9 +276,9 @@
     ],
     reed: [
       'Mic signals are tiny — about a thousand times quieter than "line level". A **preamp** brings them up to line level so the recorder can use them.',
-      'Different connectors stop you plugging the wrong level into the wrong place. That\'s why the shapes don\'t all fit each other.',
+      'In this studio the connector shapes stop you plugging the wrong level into the wrong place. On real gear the same plug can carry different levels, so read the label too.',
     ],
-    learned: ['Mics go into **preamps**; preamps feed the **recorder** at line level.', 'A **cue send** gives the performer a separate headphone feed.', 'Connector shapes are a safety system.'],
+    learned: ['Mics go into **preamps**; preamps feed the **recorder** at line level.', 'A **cue send** gives the performer a separate headphone feed.', 'Match the **level** as well as the plug: here the shapes help you.'],
     thanks: 'I\'m on the recorder and in my cans. Perfect.',
     onFinish(api) { if (api.data.bonus) S.save.flag(S.slice, 'rare:patch'); },
     mount(api) {

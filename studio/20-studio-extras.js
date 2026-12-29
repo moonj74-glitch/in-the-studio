@@ -316,7 +316,7 @@
       const detail = msg + (Object.keys(sl.flags).length > before ? ' New discovery logged!' : '') + (got.length ? ' ' + got.map(ui.rewardName).join(', ') + '!' : '');
       fb.textContent = 'Saving…';
       const result = await S.persist();
-      if (request === experiment && fb.isConnected) fb.textContent = result && result.ok ? detail : '';
+      if (request === experiment && fb.isConnected) fb.textContent = result && result.ok ? detail : 'Not saved: ' + ((result && result.reason) || 'storage refused the write') + '.';
     };
     renderCtrls();
     el.appendChild(h('section.its-labscreen',

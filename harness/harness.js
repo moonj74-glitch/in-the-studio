@@ -292,17 +292,25 @@
   // Screens: create character, city map, studio
   // ---------------------------------------------------------------------------
   const app = () => document.getElementById('h-app');
+  let booted = false;
   function boot() {
     if (window.studioIncomplete) return;
-    const raw = readRaw(KEY);
-    if (raw === undefined) { clear(app()).appendChild(h('p.h-card', { role: 'alert' }, blocked)); return; }
+    // With no storage at all the studio still opens, and says that nothing is saved. A storage that is there but would not
+    // be read must not be taken for "no save yet": look once more, then ask for a reload.
+    const looked = readRaw(KEY), raw = !ls() ? null : looked === undefined ? readRaw(KEY) : looked;
+    if (raw === undefined) {
+      clear(app()).appendChild(h('section.h-card', { role: 'alert' }, h('p', 'Your saved progress could not be read just now, so the studio has not started. Nothing was changed.'),
+        h('button.btn.primary', { type: 'button', id: 'h-reload', onclick: () => location.reload() }, 'Reload')));
+      return;
+    }
     env = parseEnv(raw);
     unreadable = raw && !env ? raw : null;
     const pl = document.getElementById('h-profile'); if (pl) pl.textContent = H.profile === 'A' ? '' : 'Profile ' + H.profile;
-    if (!env) { showCreate(); return; }
+    if (!env) { showCreate(); booted = true; return; }
     applyPrefs();
     const place = recall();
     if (place && place.where === 'studio') enterStudio(place); else showMap();
+    booted = true;
   }
   H.boot = boot;
 
@@ -374,7 +382,7 @@
         if (!r.ok) { alertBox('Not saved: ' + r.reason + (r.damaged ? '.' : '. Nothing was changed.')); return; }
         showMap(); toast('Saved.');
       }, 'Save changes', h('button.btn', { onclick: () => showMap() }, 'Cancel')))));
-    el.querySelector('#h-name').focus();
+    if (booted) el.querySelector('#h-name').focus();
   }
   // Only studio gear this version knows (a newer backup or tab may name gear this build doesn't have).
   const wornIds = (d) => Object.values((d.wardrobe && d.wardrobe.worn) || {}).filter((x) => typeof x === 'string' && x.startsWith('wear.') && S.REWARDS[x]);
@@ -467,7 +475,8 @@
       h('footer.h-foot', 'In the Studio ' + S.VERSION + ' · runs entirely in this browser · no microphone, uploads or accounts')));
     showUnsaved();
     const heading = el.querySelector('h1');
-    if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
+    // Not when the page has only just opened: focus starts at the top then.
+    if (heading && booted) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
   }
   // Reduce motion: the player's own choice wins. Until they choose, follow the device setting.
   const deviceReducesMotion = () => { try { return Boolean(globalThis.matchMedia && globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; } };

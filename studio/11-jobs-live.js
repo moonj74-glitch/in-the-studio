@@ -375,7 +375,7 @@
       function changed(line) {
         const nd = noiseDb(st); const rs = roomScore(st);
         S.clear(meters).append(
-          bar('Hum / noise between notes', (nd + 90) / 60, nd > -60 ? nd.toFixed(0) + ' dB — audible hum' : 'below hearing'),
+          bar('Hum / noise between notes', (nd + 90) / 60, nd > -60 ? nd.toFixed(0) + ' dB — audible hum' : '-60 dB or lower'),
           bar('Reflections and room ring', rs / 1.3, rs <= 0.75 ? 'under control' : 'harsh / boomy'),
           h('p.its-assist-only.small', 'Target: noise below −60 dB and the reflection bar under the line.'));
         api.goal('fix', roomOk(st));
@@ -427,7 +427,7 @@
         if (st.pos === k) return;
         st.pos = k;
         changed(k === 'window' ? 'Right by the glass… it throws my guitar straight back at me. Hard and clangy.'
-          : k === 'wall' ? 'These foam panels soak it all up. Much softer back here.'
+          : k === 'wall' ? 'These foam panels soak up a lot of the reflections. Much softer back here.'
             : st.rug ? 'Middle of the room, rug under my feet. Not bad!' : 'Middle of the room. The floor still bounces a bit of boom up at me.');
       };
       const useAt = (k) => {
@@ -742,7 +742,7 @@
       }
       function checkOriginals() {
         const okAll = [1, 2].every((n) => takes[n] && S.util.hashFloats(A.data(key(n), takes[n].sr, fnFor(n)), 5) === fps[n]);
-        fb.textContent = okAll ? '✓ Take 1 and take 2 are both still here, sample for sample (fingerprints ' + fps[1].slice(0, 6) + ' and ' + fps[2].slice(0, 6) + ' match).' : 'Something changed in an original take!';
+        fb.textContent = okAll ? '✓ Take 1 and take 2 are both still here, unchanged (fingerprints ' + fps[1].slice(0, 6) + ' and ' + fps[2].slice(0, 6) + ' match).' : 'Something changed in an original take!';
         stage.classList.toggle('kept', okAll);
         if (okAll) say('Both takes are still there? Good, I might want them later.');
         if (okAll && api.met('comp')) api.goal('kept');
